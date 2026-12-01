@@ -248,7 +248,8 @@ func noIdentity(stderr string) bool {
 }
 
 // push pushes HEAD to the branch without force. A status line that starts
-// with ! is a rejected ref, whatever git's exit status.
+// with ! is a refused ref, whatever git's exit status: [rejected] when the
+// branch moved, [remote rejected] when a rule or hook of the remote refused it.
 func (r *Repo) push(ctx context.Context, c *clone, commit string) error {
 	out, err := r.git(ctx, c.dir, nil, "", "push", "--porcelain", "--no-verify", "origin", "HEAD:refs/heads/"+c.branch)
 	if err != nil && ctx.Err() != nil {
@@ -259,9 +260,13 @@ func (r *Repo) push(ctx context.Context, c *clone, commit string) error {
 			continue
 		}
 		status := redact.Text(strings.TrimSpace(l[1:]))
-		if strings.Contains(l, "[rejected]") {
+		switch {
+		case strings.Contains(l, "[rejected]"):
 			return stop.Ask(failoverv1.ReasonGitChanged,
 				"the push of %s to branch %s of %s was rejected because the branch moved: Git changed during the run (%s)", commit, c.branch, redact.Text(c.url), status)
+		case strings.Contains(l, "[remote rejected]"):
+			return stop.Ask(failoverv1.ReasonGitPushRefused,
+				"the remote refused the push of %s to branch %s of %s (%s): use a git credential that the branch's rules let push, or change the rules, then resume the run", commit, c.branch, redact.Text(c.url), status)
 		}
 		return fmt.Errorf("the remote refused the push of %s to branch %s: %s", commit, c.branch, status)
 	}

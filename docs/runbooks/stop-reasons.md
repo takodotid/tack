@@ -62,6 +62,12 @@ It prints the Cluster the site declares primary, then `true` or `false` for each
 
   When the message names one head, `HEAD` must be that head; any other commit is refused. A head pushed after the stop needs its own stop and review. After the run's commit, the accepted head must contain that commit. What the flag changes for the rest of the run: [operations.md](../operations.md#stopped-and-waiting-runs).
 
+## GitPushRefused
+
+- **When:** the remote refused the push of the run's commit, such as by a branch rule or a pre-receive hook. The Failover steps ran: T is primary, and the run's objects stay held. Nothing was pushed.
+- **Check:** the message quotes the remote's reason. Read the branch's rules on the Git host, and find the credential `git` uses for `URL` on this host.
+- **Way on:** let that credential push to `BRANCH` past the rule, or change the rule, then `tack resume RUN -f workload.yaml`. If the same change reaches `BRANCH` another way, such as a merged pull request, the resume stops with [GitChanged](#gitchanged).
+
 ## GitDiffersFromLive
 
 - **When:** the check before release, `verify-git-SITE`, found that Git, rendered as Flux renders it, differs from live. Nothing at that site is released.

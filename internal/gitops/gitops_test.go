@@ -541,6 +541,33 @@ func TestCommitPushRace(t *testing.T) {
 	}
 }
 
+// TestCommitPushRefused: a push the remote refuses by a rule, here a
+// pre-receive hook, stops the run with GitPushRefused ([RFC#0006]
+// Requirement 12), names no head to accept, and leaves the branch alone.
+func TestCommitPushRefused(t *testing.T) {
+	isolate(t)
+	rm := newRemote(t, fixture())
+	base := rm.head()
+	hook := filepath.Join(rm.url, "hooks", "pre-receive")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho 'main is protected' >&2\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w := workload(rm.url)
+	r := newRepo(t)
+	changes, err := r.Resolve(context.Background(), w, switchover())
+	if err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	_, err = r.Commit(context.Background(), w, engine.CommitRequest{Run: "run-1", Base: base, Changes: changes, Message: "m"})
+	se, ok := stop.As(err)
+	if !ok || se.Reason != failoverv1.ReasonGitPushRefused || se.Wait || se.Head != "" || !strings.Contains(se.Message, "pre-receive hook declined") {
+		t.Fatalf("Commit: %v, want to stop with GitPushRefused, quoting the remote's reason", err)
+	}
+	if rm.head() != base {
+		t.Errorf("remote head %s, want the base %s", rm.head(), base)
+	}
+}
+
 func TestCommitUnreachable(t *testing.T) {
 	isolate(t)
 	rm := newRemote(t, fixture())
