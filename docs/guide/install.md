@@ -9,7 +9,8 @@ Each release on the [releases page](https://github.com/takodotid/tack/releases) 
 On Linux and macOS:
 
 ```sh
-VERSION=v1.7.0
+VERSION=$(curl -fsSLo /dev/null -w '%{url_effective}' https://github.com/takodotid/tack/releases/latest)
+VERSION=${VERSION##*/}    # the latest release's tag; set another tag to install that release
 OS=linux      # or darwin
 ARCH=amd64    # or arm64
 NAME=tack-$VERSION-$OS-$ARCH
@@ -26,7 +27,7 @@ sudo cp $NAME/man/man1/*.1 /usr/local/share/man/man1/
 On Windows the archive is a `.zip` with `tack.exe`. In PowerShell:
 
 ```powershell
-$VERSION = "v1.7.0"
+$VERSION = (Invoke-RestMethod https://api.github.com/repos/takodotid/tack/releases/latest -UseBasicParsing).tag_name
 $NAME = "tack-$VERSION-windows-amd64"    # or arm64
 $URL = "https://github.com/takodotid/tack/releases/download/$VERSION"
 Invoke-WebRequest "$URL/$NAME.zip" -OutFile "$NAME.zip" -UseBasicParsing

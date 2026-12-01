@@ -22,6 +22,7 @@
 [Getting started](https://tack.tako.id/guide/getting-started) ·
 [Concepts](https://tack.tako.id/guide/concepts) ·
 [Runbooks](https://tack.tako.id/operations) ·
+[Changelog](https://github.com/takodotid/tack/blob/main/CHANGELOG.md) ·
 [Contributing](https://tack.tako.id/contributing)
 
 [SECURITY.md](https://github.com/takodotid/tack/blob/main/SECURITY.md) says how to report a vulnerability.
