@@ -435,6 +435,7 @@ const (
 const (
 	ReasonGitUnreachable      = "GitUnreachable"
 	ReasonGitChanged          = "GitChanged"
+	ReasonGitPushRefused      = "GitPushRefused"
 	ReasonGitDiffersFromLive  = "GitDiffersFromLive"
 	ReasonTokenMissing        = "TokenMissing"
 	ReasonFencedSiteIsPrimary = "FencedSiteIsPrimary"
