@@ -104,7 +104,7 @@ From v1.3.0, each release signs `SHA256SUMS` and the chart with keyless Sigstore
 | Asset | Verify with |
 |---|---|
 | `SHA256SUMS`, and through it every asset | [cosign](https://docs.sigstore.dev/cosign/verifying/verify/) 3: `cosign verify-blob` with `SHA256SUMS.sigstore.json` |
-| Any asset, one by one | the GitHub CLI: `gh attestation verify` |
+| Any asset, one by one | the GitHub CLI 2.67.0 or later: `gh attestation verify`. An older one may exit 0 without a matching attestation ([GHSA-fgw4-v983-mgp8](https://github.com/cli/cli/security/advisories/GHSA-fgw4-v983-mgp8)). |
 | The chart at `oci://ghcr.io/takodotid/charts/tack` | `cosign verify` |
 | `tack-$VERSION-<os>-<arch>.cdx.json` | the CycloneDX SBOM of that archive's binary, listed in `SHA256SUMS` |
 
