@@ -8,7 +8,7 @@ Upgrade the CRD before the CLI, and every operator's CLI together.
 2. Upgrade the CRD at every site, the way it was installed: the `helm upgrade --install` of [Install](install.md#the-crd-at-every-site), or `kubectl apply --server-side` of the new CRD. Do it before any operator runs the new CLI against the site. A CRD older than the CLI silently drops the fields it does not know: `tack run` refuses to create a ledger there, and status writes lose those fields.
 3. Upgrade every operator's CLI together, and every script that runs `tack`. A CLI drops the status fields it does not know when it writes a ledger. From v1.3.0, each write records the CLI's version in `status.writtenBy`. A CLI of an older release then refuses to resume or abandon that run, and names the version to use ([RFC#0003](../../rfcs/RFC0003.md#requirements), Requirement 24). A build whose version names no release refuses too ([`--version`](../reference/cli.md#flags)). A CLI older than v1.3.0 does not check.
 
-Then read the section of each release skipped over, newest first.
+Then read the section of each release skipped over, newest first. The [changelog](../../CHANGELOG.md) lists what each release changed.
 
 ### v1.6.x to v1.7.0
 

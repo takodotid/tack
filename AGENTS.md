@@ -121,7 +121,8 @@ The ledger resource is Tack's contract with its users and with a future controll
 - **Search before adding.** Before writing a fact, `rg` for it. If a page owns it, link there.
 - **Never grow prose back.** An edit keeps or lowers the word count of what it touches, unless it adds a new fact. Never restore cut text, or add reasons, examples or restatements to it.
 - **Effect, then action.** A table cell or a comment states the effect and what to do, in one or two sentences, about 30 words at most. The mechanism lives in the requirement or RFC it cites. More becomes a list or a section.
-- **No history anywhere:** no issue, PR or review references such as `(#35)` or `#35 row 47`, no "since v1.3.0" or "used to". Per-release notes live only in the upgrade and rollback guides. `make prose` checks the references.
+- **No history anywhere:** no issue, PR or review references such as `(#35)` or `#35 row 47`, no "since v1.3.0" or "used to". Per-release notes live only in `CHANGELOG.md` and the upgrade guide. `make prose` checks the references.
+- **No version to edit at each release.** A page that needs the current version reads the latest release, as Install does.
 - **No line references into other projects' source.** Name the version, link the upstream docs.
 - **No meta lines:** no `This page explains`, no recap, no sentence that repeats a heading, table, code block or link text.
 - **RFC Requirements hold rules only.** Reasons go in Motivation, never deleted; steps go in `docs/runbooks/`.
@@ -139,6 +140,7 @@ The ledger resource is Tack's contract with its users and with a future controll
 | phases and glossary | `docs/guide/concepts.md` |
 | scope and supported versions | `docs/guide/introduction.md` |
 | install, clocks, verifying a release | `docs/guide/install.md` |
+| what each release changed | `CHANGELOG.md` |
 | per-release upgrade notes | `docs/guide/upgrade.md` |
 | contributing, the end-to-end test, reproducing a release | `docs/contributing.md` |
 | rules Tack follows | the RFC that owns the subject; docs link to it, never restate it |
