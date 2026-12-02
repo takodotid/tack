@@ -10,6 +10,11 @@ Upgrade the CRD before the CLI, and every operator's CLI together.
 
 Then read the section of each release skipped over, newest first. The [changelog](../../CHANGELOG.md) lists what each release changed.
 
+### v1.7.0 to v1.7.1
+
+- **CRD:** unchanged.
+- A run whose push the remote refuses stops with the new reason `GitPushRefused`. A script that reads `status.reason` must know it.
+
 ### v1.6.x to v1.7.0
 
 - **CRD:** new optional fields `spec.acceptBehind`, `status.fork` (with `status.fork.lastCommit`), `status.writes`, `status.steps[].earlier`, `wait.stall` of a step, `status.followUps[].snapshot` and `.archive`. In the Workload snapshot: `cnpg.snapshot`, `timeouts.snapshot` and `timeouts.archiving`. New step types: `Create` and `Record`.

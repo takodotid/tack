@@ -2,6 +2,13 @@
 
 Newest first. What to do before an upgrade is in [Upgrade](docs/guide/upgrade.md), in the section each entry links.
 
+## v1.7.1 (2026-12-02)
+
+[Release](https://github.com/takodotid/tack/releases/tag/v1.7.1) · [Upgrade from v1.7.0](docs/guide/upgrade.md#v170-to-v171)
+
+- A push that the remote refuses, such as by a branch rule, stops the run with `GitPushRefused`, not `StepFailed` ([Stop reasons](docs/runbooks/stop-reasons.md#gitpushrefused)).
+- Built with Kubernetes client v0.37.3, controller-runtime v0.25.3, and Flux's kustomize v1.46.0 and ssa v0.86.0.
+
 ## v1.7.0 (2026-11-24)
 
 [Release](https://github.com/takodotid/tack/releases/tag/v1.7.0) · [Upgrade from v1.6.x](docs/guide/upgrade.md#v16x-to-v170)
