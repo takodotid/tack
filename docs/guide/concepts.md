@@ -25,6 +25,10 @@ A planned run from site a to site b:
 
 What each mode can lose: [Data loss and downtime](../wal-rpo-rto.md).
 
+## Runs at one site
+
+`tack hibernate SITE` stops the workload at one site, so that Flux keeps it stopped, before a site-loss run. `tack rehydrate SITE` starts it again. Each is a run with its own ledger at that site, in the Failover phase alone: no hold, no Git commit, no release ([What fencing does](../operations.md#what-fencing-does)).
+
 ## The ledger
 
 The ledger is a `SiteFailover` object at the new primary's site. Its `spec` holds the whole plan and never changes. Its `status` holds every step's result, the demotion token, the held objects and the Git commit. `tack resume` continues the stored plan without planning again. Every step is safe to repeat. Fields, name and namespace: [The ledger](../reference/ledger.md).

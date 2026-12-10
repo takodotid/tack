@@ -380,6 +380,8 @@ type Flux struct {
 	GitDown bool
 	// Hung counts the fetches that hung because of GitDown.
 	Hung int
+	// GitSet are the fields Git sets, as GitSets returns them, by site.
+	GitSet map[string][]string
 }
 
 // NewFlux returns a fake Flux at a revision.
@@ -512,6 +514,16 @@ func (f *Flux) VerifyNoop(_ context.Context, site string, held []failoverv1.Held
 		}
 	}
 	return "nothing changed", nil
+}
+
+// GitSets implements engine.Flux: it returns GitSet's entries for the site.
+func (f *Flux) GitSets(_ context.Context, site string, _ failoverv1.ObjectKey, _ []driver.Field, _ string) ([]string, error) {
+	if err := f.call("GitSets", site); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.GitSet[site], nil
 }
 
 // Git is a fake engine.Git. It maps each field as spec.git.fields says,

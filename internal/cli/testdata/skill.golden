@@ -26,9 +26,13 @@ A run has four phases. Each step is recorded before it starts and after it ends:
 
 Only the operator starts a run. Tack never decides to fail over by itself.
 
+"tack hibernate" and "tack rehydrate" are runs at one site, with only the
+Failover phase: they stop the workload there, or start it again.
+
 Rules for AI agents:
-  - An agent never starts "tack run" or "tack resume" without an explicit
-    instruction from a human for that run.
+  - An agent never starts "tack run", "tack resume", "tack hibernate" or
+    "tack rehydrate" without an explicit instruction from a human for that
+    run.
   - "tack plan" comes first. Show its output to the human before any run.
   - An agent never passes --yes, --fence, --accept-git-head, --accept-behind,
     --take-over or --force unless the human's instruction for that run names
@@ -115,6 +119,50 @@ Load it in the current shell, or install it as the shell's docs say:
 ```
 
 Usage: `tack completion bash|zsh|fish|powershell`
+
+### tack hibernate
+
+Stop the workload at one site, so that Flux keeps it stopped.
+
+```text
+Hibernate stops the workload at one site, so that Flux there keeps it
+stopped: it hibernates the site's Cluster, pauses its Pooler, has Flux
+reconcile, checks that both changes are still there, and waits until the
+Cluster runs no Pod. Use it on the old primary's site before a site-loss
+run, while its Kubernetes API still answers.
+
+It is a run with its own SiteFailover ledger, at that site. It holds nothing
+and writes nothing to Git. The plan refuses a field that Git sets: Flux would
+undo it. "tack rehydrate" undoes it.
+
+Hibernating does not fence: the Cluster still declares the primary it
+declared. The site-loss run fences it once the site answers:
+  https://github.com/takodotid/tack/blob/main/docs/runbooks/site-loss.md
+
+An agent never starts "tack hibernate" without an explicit instruction from a
+human for that run, and runs it with --dry-run first.
+```
+
+Usage: `tack hibernate SITE -f WORKLOAD [flags]`
+
+| Flag | Meaning |
+|---|---|
+| `--dry-run` | print the plan and change nothing |
+| `-f`, `--file` | the Workload file (required) |
+| `--force` | with --take-over: go on although a tack process may still run the run: its lease is fresh, or its ledger was just written; only once a human checked that none does |
+| `-o`, `--output` | with --dry-run: text, or yaml or json for the SiteFailover the run would create (default `text`) |
+| `--take-over` | take over the holds of this earlier run, which can no longer finish; repeat it for each run |
+| `--yes` | skip the confirmation; only when a human approved this run |
+
+Examples:
+
+```sh
+  # Print the plan, and change nothing
+  tack hibernate a -f workload.yaml --dry-run
+
+  # Run it, after reviewing the plan
+  tack hibernate a -f workload.yaml
+```
 
 ### tack plan
 
@@ -208,6 +256,45 @@ Examples:
 ```sh
   # Keep the 20 newest runs that succeeded, and those prune must keep
   tack prune -f workload.yaml --keep 20
+```
+
+### tack rehydrate
+
+Start the workload again at a site that tack hibernate stopped.
+
+```text
+Rehydrate undoes "tack hibernate" at one site: it removes the Cluster's
+hibernation, waits until CloudNativePG runs its Pods again, and resumes its
+Pooler.
+
+It is a run with its own SiteFailover ledger, at that site. The plan refuses
+while the site's Cluster declares itself primary and another site answers as
+primary: fence it first with "tack resume RUN --fence SITE". It also refuses
+a field that another field manager set too.
+
+An agent never starts "tack rehydrate" without an explicit instruction from a
+human for that run, and runs it with --dry-run first.
+```
+
+Usage: `tack rehydrate SITE -f WORKLOAD [flags]`
+
+| Flag | Meaning |
+|---|---|
+| `--dry-run` | print the plan and change nothing |
+| `-f`, `--file` | the Workload file (required) |
+| `--force` | with --take-over: go on although a tack process may still run the run: its lease is fresh, or its ledger was just written; only once a human checked that none does |
+| `-o`, `--output` | with --dry-run: text, or yaml or json for the SiteFailover the run would create (default `text`) |
+| `--take-over` | take over the holds of this earlier run, which can no longer finish; repeat it for each run |
+| `--yes` | skip the confirmation; only when a human approved this run |
+
+Examples:
+
+```sh
+  # Print the plan, and change nothing
+  tack rehydrate a -f workload.yaml --dry-run
+
+  # Run it, after reviewing the plan
+  tack rehydrate a -f workload.yaml
 ```
 
 ### tack resume

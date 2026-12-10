@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	failoverv1 "github.com/takodotid/tack/api/v1"
@@ -240,6 +241,41 @@ type Noter interface {
 	// plan to print before the operator approves it.
 	Notes(w *failoverv1.WorkloadSpec, t *Topology, r Request) []string
 }
+
+// Hibernator is a Driver that can stop its workload at one site, and start
+// it again, through fields that Git does not set ([RFC#0010]).
+type Hibernator interface {
+	// Hibernation returns the steps of a Hibernate or Rehydrate run at
+	// site, from the Workload alone, so a resume composes them again.
+	Hibernation(w *failoverv1.WorkloadSpec, site string, mode failoverv1.Mode) (*Hibernation, error)
+}
+
+// Hibernation is the plan of a Hibernate or Rehydrate run.
+type Hibernation struct {
+	// Steps change the workload's objects, in order.
+	Steps []failoverv1.Step
+	// Kept wait until each field still holds its value. They come after
+	// the engine's reconcile of the objects' Kustomizations.
+	Kept []failoverv1.Step
+	// After are the steps after Kept, such as the wait for the workload
+	// to stop.
+	After []failoverv1.Step
+	// Fields are the fields that Steps set or remove.
+	Fields []Field
+}
+
+// Field is one field of one live object that a Hibernation changes.
+type Field struct {
+	Object failoverv1.ObjectRef
+	// Path is the field's path, one key per element, so a key may hold
+	// dots, as an annotation's does.
+	Path []string
+	// Value is the JSON value the field gets, nil when it is removed.
+	Value *string
+}
+
+// String returns the path with its keys joined by dots.
+func (f Field) String() string { return strings.Join(f.Path, ".") }
 
 var drivers = map[string]Driver{}
 

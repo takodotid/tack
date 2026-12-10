@@ -1,0 +1,40 @@
+Plan for workload pg-main: Hibernate, site a
+Ledger: SiteFailover tack-system/pg-main-20261027-101500 at site a
+
+Sites:
+  a  Primary  declares a  healthy  Cluster db/pg-a: phase "Cluster in healthy state", declares pg-a primary, pod pg-a-1; Pooler pg-a-pooler-rw has 2 instances
+  b  Replica  declares a  healthy  Cluster db/pg-b: phase "Cluster in healthy state", declares pg-a primary, pod pg-b-1; Pooler pg-b-pooler-rw has 0 instances
+
+WAL positions:
+  a  writes at 0/3000060                      timeline 1                                       primary
+  b  received 0/3000060   replayed 0/3000060  timeline 1, streaming  replayed all it received  most caught up
+
+Clusters:
+  site a  context site-a  server https://a.example.invalid:6443  kube-system UID uid-a
+  site b  context site-b  server https://b.example.invalid:6443  kube-system UID uid-b
+Git: https://git.example.com/gitops.git, branch main
+
+Failover
+   1. hibernate-a  site a
+      hibernate Cluster pg-a: CloudNativePG deletes its Pods and keeps its volumes
+        patch Cluster db/pg-a (merge): {"metadata":{"annotations":{"cnpg.io/hibernation":"on"}}}
+   2. pause-a  site a
+      pause Pooler pg-a-pooler-rw: PgBouncer disconnects from PostgreSQL and holds its clients
+        patch Pooler db/pg-a-pooler-rw (merge): {"spec":{"pgbouncer":{"paused":true}}}
+   3. reconcile-a  site a
+      reconcile Flux at site a after a Git fetch, so it applies the branch head to the changed objects
+        request a reconcile of Kustomizations flux-system/a and their GitRepository; wait up to 5m0s
+   4. kept-hibernate-a  site a
+      check that Flux kept the hibernation of Cluster pg-a
+        wait up to 5m0s on Cluster db/pg-a until:
+          {.metadata.annotations.cnpg\.io/hibernation} Equals "on"
+   5. kept-pause-a  site a
+      check that Flux kept the pause of Pooler pg-a-pooler-rw
+        wait up to 5m0s on Pooler db/pg-a-pooler-rw until:
+          {.spec.pgbouncer.paused} Equals "true"
+   6. wait-hibernated-a  site a
+      wait until Cluster pg-a is hibernated
+        wait up to 10m0s on Cluster db/pg-a until:
+          {.status.conditions[?(@.type=="cnpg.io/hibernation")].status} Equals "True"
+
+Nothing was changed. To run this plan: tack hibernate a -f testdata/workload.yaml

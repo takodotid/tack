@@ -29,7 +29,7 @@ const (
 func printPlan(w io.Writer, p *engine.Plan, c kube.Clients) {
 	sf := p.SiteFailover
 	l := lookOf(w)
-	fmt.Fprintln(w, l.bold(fmt.Sprintf("Plan for workload %s: %s, site %s to site %s", sf.Spec.Workload.Name, sf.Spec.Mode, sf.Spec.From, sf.Spec.To)))
+	fmt.Fprintln(w, l.bold(fmt.Sprintf("Plan for workload %s: %s", sf.Spec.Workload.Name, runSites(sf))))
 	fmt.Fprintf(w, "Ledger: SiteFailover %s/%s at site %s\n\n", sf.Namespace, sf.Name, sf.Spec.To)
 
 	fmt.Fprintln(w, l.bold("Sites:"))
@@ -282,11 +282,20 @@ func stepDetail(s *failoverv1.Step, run string, mode failoverv1.Mode) []string {
 	return nil
 }
 
+// runSites names a run's mode and sites: from and to, or the one site of a
+// Hibernate or Rehydrate run.
+func runSites(sf *failoverv1.SiteFailover) string {
+	if !sf.Spec.Mode.Switches() {
+		return fmt.Sprintf("%s, site %s", sf.Spec.Mode, sf.Spec.To)
+	}
+	return fmt.Sprintf("%s, site %s to site %s", sf.Spec.Mode, sf.Spec.From, sf.Spec.To)
+}
+
 // printStatus writes a ledger.
 func printStatus(w io.Writer, sf *failoverv1.SiteFailover) {
 	st := sf.Status
 	l := lookOf(w)
-	fmt.Fprintln(w, l.bold(fmt.Sprintf("Run %s/%s: workload %s, %s, site %s to site %s", sf.Namespace, sf.Name, sf.Spec.Workload.Name, sf.Spec.Mode, sf.Spec.From, sf.Spec.To)))
+	fmt.Fprintln(w, l.bold(fmt.Sprintf("Run %s/%s: workload %s, %s", sf.Namespace, sf.Name, sf.Spec.Workload.Name, runSites(sf))))
 	fmt.Fprintf(w, "State: %s", l.state(orPendingRun(st.State)))
 	if st.Reason != "" {
 		fmt.Fprintf(w, " (%s)", st.Reason)

@@ -177,9 +177,9 @@ A run then ends with one `Routing` step per service. Each waits until Strait at 
 
 | Field | Default | Bounds |
 |---|---|---|
-| `demotion` | `10m` | the wait for the old primary to demote and publish its token |
-| `promotion` | `10m` | the wait for the new primary to promote, every Pooler wait, and the final check that the new primary is healthy |
-| `flux` | `5m` | each Flux reconcile |
+| `demotion` | `10m` | the wait for the old primary to demote and publish its token, and the wait for a Cluster to hibernate |
+| `promotion` | `10m` | the wait for the new primary to promote, every Pooler wait, the final check that the new primary is healthy, and the wait for a Cluster to rehydrate |
+| `flux` | `5m` | each Flux reconcile, and each check that Flux kept what `tack hibernate` set |
 | `routing` | `2m` | each Strait routing check |
 | `snapshot` | `30m` | the wait for the old primary's snapshot (`cnpg.snapshot`) |
 | `archiving` | `5m` | the wait, after the promotion, for the new primary to archive WAL of its new timeline. On a timeout the run warns, records the follow-up `CheckArchiving`, and goes on |

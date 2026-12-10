@@ -76,6 +76,9 @@ func (e *Env) MakePlan(ctx context.Context, req Request) (*Plan, error) {
 	if err := checkRequest(req); err != nil {
 		return nil, err
 	}
+	if !req.Mode.Switches() {
+		return e.makeHibernation(ctx, req)
+	}
 	if err := e.Driver.Validate(req.Spec); err != nil {
 		return nil, err
 	}
@@ -241,7 +244,11 @@ func (e *Env) Recheck(ctx context.Context, p *Plan) error {
 			return stale("site %s changed since the plan: %s", was.Name, diff)
 		}
 	}
-	if _, _, err := e.Driver.Plan(spec, topo, RequestOf(sf)); err != nil {
+	if !sf.Spec.Mode.Switches() {
+		if err := refuseRehydrate(topo, RequestOf(sf)); err != nil {
+			return stale("the plan is no longer allowed: %v", err)
+		}
+	} else if _, _, err := e.Driver.Plan(spec, topo, RequestOf(sf)); err != nil {
 		return stale("the plan is no longer allowed: %v", err)
 	}
 	for _, f := range sf.Spec.Fingerprints {
@@ -357,9 +364,13 @@ func rebuiltAfter(created, started time.Time, margin time.Duration) bool {
 }
 
 // checkRequest checks the request. An empty From is checked once MakePlan
-// has filled it.
+// has filled it. A Hibernate or Rehydrate run acts at To alone, so its From
+// is To or empty.
 func checkRequest(req Request) error {
-	if req.From == req.To {
+	switch {
+	case !req.Mode.Switches() && req.From != "" && req.From != req.To:
+		return fmt.Errorf("a %s run acts at one site: from %q differs from to %q", req.Mode, req.From, req.To)
+	case req.Mode.Switches() && req.From == req.To:
 		return fmt.Errorf("from and to are the same site %q", req.To)
 	}
 	var names []string
@@ -380,7 +391,7 @@ func checkRequest(req Request) error {
 		}
 	}
 	switch req.Mode {
-	case failoverv1.ModePlanned, failoverv1.ModeSiteLoss:
+	case failoverv1.ModePlanned, failoverv1.ModeSiteLoss, failoverv1.ModeHibernate, failoverv1.ModeRehydrate:
 	default:
 		return fmt.Errorf("unknown mode %q", req.Mode)
 	}
@@ -398,6 +409,15 @@ func Compose(in Inputs) (*failoverv1.SiteFailover, error) {
 		steps = append(steps, s)
 	}
 	sites := in.Topology.Sites
+	if !in.Mode.Switches() {
+		// The driver's steps at one site, and no Hold, Git or Release
+		// ([RFC#0010] Requirement 1).
+		for _, s := range in.Failover {
+			s.Phase = failoverv1.PhaseFailover
+			add(s)
+		}
+		return ledger(in, steps)
+	}
 
 	// Hold.
 	for _, s := range sites {
@@ -511,6 +531,11 @@ func Compose(in Inputs) (*failoverv1.SiteFailover, error) {
 		}
 	}
 
+	return ledger(in, steps)
+}
+
+// ledger builds the SiteFailover of a plan's steps.
+func ledger(in Inputs, steps []failoverv1.Step) (*failoverv1.SiteFailover, error) {
 	seen := map[string]bool{}
 	for _, s := range steps {
 		if seen[s.ID] {
@@ -518,7 +543,7 @@ func Compose(in Inputs) (*failoverv1.SiteFailover, error) {
 		}
 		seen[s.ID] = true
 	}
-
+	spec := in.Spec
 	sf := &failoverv1.SiteFailover{
 		TypeMeta: metav1.TypeMeta{APIVersion: failoverv1.GroupVersion.String(), Kind: "SiteFailover"},
 		ObjectMeta: metav1.ObjectMeta{
