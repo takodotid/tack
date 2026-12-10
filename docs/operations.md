@@ -139,6 +139,22 @@ To fence a member means to make it declare another member primary, so that it st
 
 Flux at the old site fences it too, once that site reaches Git and applies the run's commit, which declares the new primary. Until one of these happens, the old primary takes the writes that reach it. Before a site-loss run, the operator fences by other means, outside Tack: the database, and the site's applications or their Pooler ([site-loss.md](runbooks/site-loss.md)).
 
+On an object that Flux applies, a change by hand lasts only until that site's next reconcile ([RFC0005](../rfcs/RFC0005.md#motivation)):
+
+| Change | At the next reconcile |
+|---|---|
+| A field Git sets, such as a Pooler's `spec.instances` | goes back to Git's value, whatever its field manager |
+| A field Git lacks, set with a field manager that starts with `kubectl`, the default of `kubectl annotate`, `patch`, `label` and `edit` | is removed |
+| A field Git lacks, set with another field manager | stays |
+
+Set a fence such as hibernation with another field manager, and remove it the same way:
+
+```sh
+kubectl --context SITE -n NS annotate cluster CLUSTER cnpg.io/hibernation=on --field-manager=fence
+```
+
+Do not fence with `kustomize.toolkit.fluxcd.io/reconcile: disabled`: Tack's hold then stops with `HeldByAnotherRun`.
+
 ## Interrupting a run
 
 The first Ctrl-C, SIGTERM or SIGHUP stops the run. The step in flight ends, and the ledger records the stop. That can take up to 30 s when the ledger's site is slow. Recording the stop's Event can take up to 5 s more.

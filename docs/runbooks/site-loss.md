@@ -14,8 +14,8 @@ If the old site still runs, its Cluster stays primary and takes writes, so there
 | Check | How |
 |---|---|
 | The old site is down, not only cut off from this host | Check from a second vantage point with another network path: another site, an out-of-band console, the provider's status page, monitoring. |
-| The old primary cannot take writes | Fence it out of band: stop its database nodes, cut its network at the edge, or power it off. What Tack's fence does: [operations.md](../operations.md#what-fencing-does). |
-| The old site's applications cannot write | Stop the applications or their Pooler out of band, or cut the site's network at the edge or power it off. |
+| The old primary cannot take writes | Fence it out of band: stop its database nodes, cut its network at the edge, or power it off. On a Flux-applied Cluster, a fence set with plain `kubectl` goes at the next reconcile: [operations.md](../operations.md#what-fencing-does). |
+| The old site's applications cannot write | Stop the applications or their Pooler out of band, or cut the site's network at the edge or power it off. Flux puts back a replica count that Git sets at its next reconcile. |
 | Clients no longer reach the old primary | With Strait, at each site that answers, the SiteService's `status.route.members` names no member of the old site. The command is under this table. |
 | The new site is a healthy replica | `tack plan -f workload.yaml --to NEW --mode site-loss` shows it as a healthy `Replica`. |
 
