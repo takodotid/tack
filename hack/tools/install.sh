@@ -25,8 +25,8 @@ helm     v4.3.2   amd64  d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd0
 helm     v4.3.2   arm64  df31cb61680ef728f82c770e5280dd565617bee6b039d37e85c677288be4bbb0
 cosign   v3.1.6   amd64  318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
 cosign   v3.1.6   arm64  bbb2ebc765f483cf9fac42da8763dddc2b55b350ee12ea0c44a520a6d6d52334
-vale     v3.29.0  amd64  00356ae1bacd1160aa415664f3ed0d34ce9ef5319c61d31123a97366ea1a2f64
-vale     v3.29.0  arm64  ffff63b3aaf97ca3c7e0a0c5226a8ddf7c21f21f1695e40461b0037d2189ba74
+vale     v3.30.0  amd64  7405d6da97dc2484650a96fefad003f844ff968def2d7a816e6953f001ab4819
+vale     v3.30.0  arm64  0ca729cfa7bf51f92033c7524a1c8ec9dfe8f6636935de0dc87d8a77ff5b0584
 '
 
 [[ $(uname -s) == Linux ]] || { echo "install.sh: the tools are pinned for Linux only" >&2; exit 1; }
