@@ -129,13 +129,14 @@ func TestThreeSites(t *testing.T) {
 	replicated(t, "c", "three-start")
 
 	t.Run("the plan reads each site's WAL position", func(t *testing.T) {
-		// [RFC#0004] Requirement 13, on CloudNativePG: one primary and two replicas of one database.
+		// [RFC#0004] Requirement 13, on CloudNativePG: one primary and two replicas of one database,
+		// each replica with its replay lag read from its metrics.
 		plan := tackOK(t, "plan", "-f", workload3, "--to", "b")
 		if strings.Contains(plan, "could not be read") || !regexp.MustCompile(`(?m)^  a  writes at [0-9A-F]+/[0-9A-F]+ +timeline [0-9]+ +primary$`).MatchString(plan) {
 			t.Errorf("plan:\n%s", plan)
 		}
 		for _, s := range []string{"b", "c"} {
-			if !regexp.MustCompile(`(?m)^  ` + s + `  received [0-9A-F]+/[0-9A-F]+ +replayed [0-9A-F]+/[0-9A-F]+ +timeline [0-9]+, streaming +(most caught up|behind [bc] by .+)$`).MatchString(plan) {
+			if !regexp.MustCompile(`(?m)^  ` + s + `  received [0-9A-F]+/[0-9A-F]+ +replayed [0-9A-F]+/[0-9A-F]+ +timeline [0-9]+, streaming +(replayed all it received|last replayed commit .+?) +(most caught up|behind [bc] by .+)$`).MatchString(plan) {
 				t.Errorf("site %s's position is not in the plan:\n%s", s, plan)
 			}
 		}
