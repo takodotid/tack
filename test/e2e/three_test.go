@@ -58,12 +58,16 @@ spec:
   timeouts: {demotion: 6m, promotion: 8m, flux: 4m}
 `
 
-// assertFollows checks that a site declares primary, holds nothing and keeps
-// no token, live and in Git, and that Flux there applied Git's head.
+// assertFollows checks that a site declares primary and streams from it,
+// holds nothing and keeps no token, live and in Git, and that Flux there
+// applied Git's head.
 func assertFollows(t *testing.T, site, primary string) {
 	t.Helper()
 	if got := jsonpath(t, site, "cluster", clusterName(site), "{.spec.replica.primary}"); got != primary {
 		t.Errorf("site %s declares %q, want %q", site, got, primary)
+	}
+	if got := jsonpath(t, site, "cluster", clusterName(site), "{.spec.replica.source}"); got != primary {
+		t.Errorf("site %s streams from %q, want %q", site, got, primary)
 	}
 	if got := jsonpath(t, site, "cluster", clusterName(site), "{.spec.replica.promotionToken}"); got != "" {
 		t.Errorf("site %s keeps a promotion token", site)
@@ -76,8 +80,8 @@ func assertFollows(t *testing.T, site, primary string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), "primary: "+primary) {
-		t.Errorf("Git at clusters/%s/cluster.yaml does not declare %s", site, primary)
+	if !strings.Contains(string(b), "primary: "+primary) || !strings.Contains(string(b), "source: "+primary) {
+		t.Errorf("Git at clusters/%s/cluster.yaml does not declare %s, or does not stream from it", site, primary)
 	}
 	eventually(t, 3*time.Minute, "Flux at site "+site+" applies Git's head", func() string {
 		rev := strings.TrimSpace(kubectl(t, site, "-n", "flux-system", "get", "kustomization", "site-"+site, "-o", "jsonpath={.status.lastAppliedRevision}"))
@@ -142,6 +146,7 @@ func TestThreeSites(t *testing.T) {
 		run := createdRun(t, out)
 		assertPrimary(t, "b", "a")
 		assertFollows(t, "c", "pg-b")
+		assertFollows(t, "a", "pg-b")
 		psql(t, "b", "insert into marks values ('three-planned')")
 		replicated(t, "c", "three-planned")
 		if state, _ := runStatus(latestRun(t, "b")); state != "Succeeded" {
@@ -241,6 +246,9 @@ func TestThreeSites(t *testing.T) {
 		tackOK(t, "resume", run2, "-f", workload3, "--yes")
 		if got := jsonpath(t, "b", "cluster", "pg-b", "{.spec.replica.primary}"); got != "pg-c" {
 			t.Errorf("site b declares %q, want pg-c", got)
+		}
+		if got := jsonpath(t, "b", "cluster", "pg-b", "{.spec.replica.source}"); got != "pg-c" {
+			t.Errorf("site b streams from %q, want pg-c", got)
 		}
 		for kind, name := range map[string]string{"cluster": "pg-b", "pooler": poolerName("b")} {
 			if ann := jsonpath(t, "b", kind, name, "{.metadata.annotations}"); strings.Contains(ann, run1) {

@@ -35,8 +35,8 @@ Plan for workload pg-main: Planned, site a to site b
 Ledger: SiteFailover tack-system/pg-main-20261027-101500 at site b
 ...
    9. demote-a  site a
-      demote Cluster pg-a: declare pg-b primary and drop any old token
-        patch Cluster db/pg-a (merge): {"spec":{"replica":{"primary":"pg-b","promotionToken":null}}}
+      demote Cluster pg-a: declare pg-b primary and drop any old token; it takes WAL from pg-b
+        patch Cluster db/pg-a (merge): {"spec":{"replica":{"primary":"pg-b","source":"pg-b","promotionToken":null}}}
   11. capture-token  site a
       record the demotion token of Cluster pg-a in the ledger
   12. promote-b  site b

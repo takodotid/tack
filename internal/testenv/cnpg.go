@@ -15,7 +15,7 @@ func Cluster(site, primary string, isPrimary bool, extra map[string]any) *unstru
 	}
 	return Object("postgresql.cnpg.io/v1", "Cluster", "db", "pg-"+site, map[string]any{
 		"spec": map[string]any{"instances": int64(1), "replica": replica, "externalClusters": []any{
-			map[string]any{"name": "pg-a"}, map[string]any{"name": "pg-b"}, map[string]any{"name": "pg-c"},
+			external("a"), external("b"), external("c"),
 		}},
 		"status": map[string]any{
 			"phase":          "Cluster in healthy state",
@@ -26,6 +26,12 @@ func Cluster(site, primary string, isPrimary bool, extra map[string]any) *unstru
 			},
 		},
 	})
+}
+
+// external is the entry of spec.externalClusters for pg-<site>, with the
+// connection that a replica streams over.
+func external(site string) map[string]any {
+	return map[string]any{"name": "pg-" + site, "connectionParameters": map[string]any{"host": "pg-" + site + "-rw", "user": "streaming_replica"}}
 }
 
 // Pooler returns the read-write Pooler pg-<site>-pooler-rw with n instances.

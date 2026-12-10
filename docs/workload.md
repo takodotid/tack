@@ -68,6 +68,7 @@ For a switch to site b, `tack plan` turns this into these Git changes, and remov
 
 ```text
 clusters/site-a/db/cluster.yaml, document 0: spec.replica.primary = "pg-b"  (site a, Cluster db/pg-a spec.replica.primary)
+clusters/site-a/db/cluster.yaml, document 0: spec.replica.source = "pg-b"  (site a, Cluster db/pg-a spec.replica.source)
 clusters/site-a/db/pooler.yaml, document 0: spec.instances = 0  (site a, Pooler db/pg-a-pooler-rw spec.instances)
 clusters/site-b/db/cluster.yaml, document 0: spec.replica.primary = "pg-b"  (site b, Cluster db/pg-b spec.replica.primary)
 clusters/site-b/db/pooler-instances.yaml: spec.instances = 2  (site b, Pooler db/pg-b-pooler-rw spec.instances)
