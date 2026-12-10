@@ -518,7 +518,7 @@ func (r *runner) run(ctx context.Context) error {
 				continue
 			}
 		}
-		if step.Phase == failoverv1.PhaseFailover && !r.rechecked && !r.switchStarted() {
+		if step.Phase == failoverv1.PhaseFailover && r.sf.Spec.Mode.Switches() && !r.rechecked && !r.switchStarted() {
 			if err := r.recheck(ctx); err != nil {
 				return r.stopBefore(ctx, step, err)
 			}
@@ -754,7 +754,7 @@ func (r *runner) fencesAfter(site string) bool {
 // demotion the driver names reads only before the promotion.
 func (r *runner) readsOthers(i int) bool {
 	step := &r.sf.Spec.Steps[i]
-	if step.Phase != failoverv1.PhaseFailover {
+	if step.Phase != failoverv1.PhaseFailover || !r.sf.Spec.Mode.Switches() {
 		return false
 	}
 	if step.ID == r.promotion() {
@@ -1384,7 +1384,7 @@ func hasRunnableDeferred(sf *failoverv1.SiteFailover) bool {
 // writes returns the driver's steps around which the workload takes no
 // writes, or none.
 func (r *runner) writes() (stops, resumes string) {
-	if d, ok := r.Driver.(driver.Writer); ok {
+	if d, ok := r.Driver.(driver.Writer); ok && r.sf.Spec.Mode.Switches() {
 		return d.Writes(&r.sf.Spec.Workload.Spec, r.request())
 	}
 	return "", ""

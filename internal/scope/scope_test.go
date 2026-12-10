@@ -168,13 +168,18 @@ func calls(visit func(p *packages.Package, call *ast.CallExpr, fn *types.Func)) 
 	}
 }
 
-// TestOnlyTackRunStartsARun: [RFC#0001] Requirement 1. Only the command tack run refers to the engine's Start, no
-// interface hides a call of it, and only Start creates a SiteFailover.
-func TestOnlyTackRunStartsARun(t *testing.T) {
+// TestOnlyRunCommandsStartARun: [RFC#0001] Requirement 1. Only the commands tack run, tack hibernate and tack
+// rehydrate refer to the engine's Start, through the one function they share, no interface hides a call of it,
+// and only Start creates a SiteFailover.
+func TestOnlyRunCommandsStartARun(t *testing.T) {
 	load(t)
 	start := method(t, engine, "Env", "Start")
-	if got, want := references(start), []string{"internal/cli.newRun"}; !slices.Equal(got, want) {
+	if got, want := references(start), []string{"internal/cli.(*options).start"}; !slices.Equal(got, want) {
 		t.Errorf("engine.(*Env).Start is referred to in %v, want only %v", got, want)
+	}
+	shared := method(t, module+"/internal/cli", "options", "start")
+	if got, want := references(shared), []string{"internal/cli.newOneSite", "internal/cli.newRun"}; !slices.Equal(got, want) {
+		t.Errorf("cli.(*options).start is referred to in %v, want only %v", got, want)
 	}
 	// A call through an interface that Env implements refers to the interface's method, not to Start.
 	for _, k := range sortedKeys() {
@@ -349,7 +354,7 @@ func TestStraitIsOnlyRead(t *testing.T) {
 }
 
 // TestNoTrigger: [RFC#0001] Requirement 4. No package of the binary imports what watches the API or runs a
-// controller, and none calls a client's Watch. TestOnlyTackRunStartsARun shows that only tack run starts a run.
+// controller, and none calls a client's Watch. TestOnlyRunCommandsStartARun shows that only the operator's commands start a run.
 func TestNoTrigger(t *testing.T) {
 	load(t)
 	banned := []string{

@@ -137,7 +137,7 @@ To fence a member means to make it declare another member primary, so that it st
 | Cuts the site's network, or stops its nodes | no |
 | Rewinds or rebuilds the old primary | no: [rebuild-old-primary.md](runbooks/rebuild-old-primary.md) |
 
-Flux at the old site fences it too, once that site reaches Git and applies the run's commit, which declares the new primary. Until one of these happens, the old primary takes the writes that reach it. Before a site-loss run, the operator fences by other means, outside Tack: the database, and the site's applications or their Pooler ([site-loss.md](runbooks/site-loss.md)).
+Flux at the old site fences it too, once that site reaches Git and applies the run's commit, which declares the new primary. Until one of these happens, the old primary takes the writes that reach it. Before a site-loss run, the operator stops the old site first ([site-loss.md](runbooks/site-loss.md)).
 
 On an object that Flux applies, a change by hand lasts only until that site's next reconcile ([RFC0005](../rfcs/RFC0005.md#motivation)):
 
@@ -147,13 +147,9 @@ On an object that Flux applies, a change by hand lasts only until that site's ne
 | A field Git lacks, set with a field manager that starts with `kubectl`, the default of `kubectl annotate`, `patch`, `label` and `edit` | is removed |
 | A field Git lacks, set with another field manager | stays |
 
-Set a fence such as hibernation with another field manager, and remove it the same way:
+`tack hibernate SITE` stops a site while its API answers: it hibernates the Cluster and pauses the Pooler with field manager `tack`, has Flux reconcile, and checks that both changes stayed ([RFC0010](../rfcs/RFC0010.md)). It refuses a field that Git sets. `tack rehydrate SITE` undoes it, once the site is fenced.
 
-```sh
-kubectl --context SITE -n NS annotate cluster CLUSTER cnpg.io/hibernation=on --field-manager=fence
-```
-
-Do not fence with `kustomize.toolkit.fluxcd.io/reconcile: disabled`: Tack's hold then stops with `HeldByAnotherRun`.
+Do not stop a site with `kustomize.toolkit.fluxcd.io/reconcile: disabled`: Tack's hold then stops with `HeldByAnotherRun`.
 
 ## Interrupting a run
 

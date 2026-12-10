@@ -309,7 +309,7 @@ func newResume(o *options) *cobra.Command {
 				fmt.Fprintf(out, "--accept-git-head HEAD is commit %s, the head of branch %s\n", head, spec.Git.Branch)
 			}
 			opts.AcceptGitHead, opts.Yes = head, yes
-			if err := o.confirm(out, yes, sf.Spec.Workload.Name); err != nil {
+			if err := o.confirm(out, yes, sf); err != nil {
 				return err
 			}
 			return res.Resume(ctx, opts)
