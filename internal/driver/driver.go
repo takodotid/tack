@@ -29,10 +29,26 @@ type Request struct {
 	// AcceptBehind lets a site loss promote to while another site that
 	// answers holds WAL past it ([RFC#0004] Requirement 14).
 	AcceptBehind bool
-	// Legacy asks for the steps that v1.6.0 and earlier planned, so that a
-	// ledger they wrote still resumes ([RFC#0003] Requirement 21).
-	Legacy bool
+	// Legacy asks for the steps that an earlier release planned, so that a
+	// ledger it wrote still resumes ([RFC#0003] Requirement 21).
+	Legacy Legacy
 }
+
+// Legacy names the releases whose plans differ from the current one.
+type Legacy int
+
+const (
+	// Current plans as this release does.
+	Current Legacy = iota
+	// V171 plans as v1.7.0 and v1.7.1 did: no spec.replica.source.
+	V171
+	// V160 plans as v1.6.0 and earlier did: also no Record steps and no
+	// stall on the promotion wait.
+	V160
+)
+
+// Legacies are the earlier plans a resume accepts, newest first.
+var Legacies = []Legacy{V171, V160}
 
 // Topology is the workload's state at every site, as read at plan time.
 type Topology struct {

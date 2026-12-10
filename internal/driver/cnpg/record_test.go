@@ -79,7 +79,7 @@ func TestRecordSteps(t *testing.T) {
 	if i := slices.Index(got, "snapshot-a"); i < 0 || got[i+1] != "record-snapshot-a" || slices.Contains(got, "record-archive-a") {
 		t.Errorf("site loss with a snapshot: %v", got)
 	}
-	loss.Legacy = true
+	loss.Legacy = driver.V160
 	for _, id := range ids(loss) {
 		if strings.HasPrefix(id, "record-") || strings.HasPrefix(id, "snapshot-") {
 			t.Errorf("a legacy plan has %s", id)

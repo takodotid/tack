@@ -126,7 +126,7 @@ Keep `timeouts.demotion` shorter than `switchoverDelay`, so Tack reports a slow 
 
 ## What fencing does
 
-To fence a member means to make it declare another member primary, so that it stops being primary ([RFC0001](../rfcs/RFC0001.md#glossary)). For CloudNativePG, Tack's fence is one patch of the old Cluster: `spec.replica.primary` set to the new primary's Cluster, and `spec.replica.promotionToken` removed (`fence-<from>`, [RFC0004](../rfcs/RFC0004.md#requirements), Requirement 7).
+To fence a member means to make it declare another member primary, so that it stops being primary ([RFC0001](../rfcs/RFC0001.md#glossary)). For CloudNativePG, Tack's fence is one patch of the old Cluster: `spec.replica.primary` and `spec.replica.source` set to the new primary's Cluster, and `spec.replica.promotionToken` removed (`fence-<from>`, [RFC0004](../rfcs/RFC0004.md#requirements), Requirement 7).
 
 | Tack's fence | Does |
 |---|---|

@@ -46,8 +46,8 @@ Failover
         wait up to 10m0s on Deployment db/pg-b-pooler-rw until:
           {.status.replicas} is empty
    9. demote-b  site b
-      demote Cluster pg-b: declare pg-a primary and drop any old token
-        patch Cluster db/pg-b (merge): {"spec":{"replica":{"primary":"pg-a","promotionToken":null}}}
+      demote Cluster pg-b: declare pg-a primary and drop any old token; it takes WAL from pg-a
+        patch Cluster db/pg-b (merge): {"spec":{"replica":{"primary":"pg-a","source":"pg-a","promotionToken":null}}}
   10. wait-demoted-b  site b
       wait until Cluster pg-b has demoted and published its demotion token
         wait up to 10m0s on Cluster db/pg-b until:
@@ -91,6 +91,7 @@ PromoteToGitOps
         clusters/a/cluster.yaml: spec.replica.promotionToken removed  (site a, Cluster db/pg-a spec.replica.promotionToken)
         clusters/a/pooler.yaml: spec.instances = 2  (site a, Pooler db/pg-a-pooler-rw spec.instances)
         clusters/b/cluster.yaml: spec.replica.primary = "pg-a"  (site b, Cluster db/pg-b spec.replica.primary)
+        clusters/b/cluster.yaml: spec.replica.source = "pg-a"  (site b, Cluster db/pg-b spec.replica.source)
         clusters/b/cluster.yaml: spec.replica.promotionToken removed  (site b, Cluster db/pg-b spec.replica.promotionToken)
         clusters/b/pooler.yaml: spec.instances = 0  (site b, Pooler db/pg-b-pooler-rw spec.instances)
         commit message: tack: pg-main primary b to a (planned)

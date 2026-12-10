@@ -6,6 +6,7 @@ package cnpg
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -37,6 +38,7 @@ const TokenKey = "demotionToken"
 // Field paths the driver changes.
 const (
 	FieldPrimary   = "spec.replica.primary"
+	FieldSource    = "spec.replica.source"
 	FieldToken     = "spec.replica.promotionToken"
 	FieldInstances = "spec.instances"
 )
@@ -53,6 +55,9 @@ const (
 	factIsPrimary     = "isPrimary"
 	// factExternal names the Cluster's spec.externalClusters, comma-separated.
 	factExternal = "externalClusters"
+	// factStreams names those of them a replica can take WAL from: with
+	// connectionParameters, barmanObjectStore or a plugin.
+	factStreams = "externalSources"
 )
 
 func init() { driver.Register(Driver{}) }
@@ -188,15 +193,23 @@ func read(st *driver.SiteState, u *unstructured.Unstructured, byCluster map[stri
 	phase, _, _ := unstructured.NestedString(u.Object, "status", "phase")
 	f[factPhase] = phase
 	external, _, _ := unstructured.NestedSlice(u.Object, "spec", "externalClusters")
-	var names []string
+	var names, sources []string
 	for _, e := range external {
-		if m, ok := e.(map[string]any); ok {
-			if n, ok := m["name"].(string); ok {
-				names = append(names, n)
-			}
+		m, ok := e.(map[string]any)
+		if !ok {
+			continue
+		}
+		n, ok := m["name"].(string)
+		if !ok {
+			continue
+		}
+		names = append(names, n)
+		if m["connectionParameters"] != nil || m["barmanObjectStore"] != nil || m["plugin"] != nil {
+			sources = append(sources, n)
 		}
 	}
 	f[factExternal] = strings.Join(names, ",")
+	f[factStreams] = strings.Join(sources, ",")
 	inProgress, _, _ := unstructured.NestedBool(u.Object, "status", "switchReplicaClusterStatus", "inProgress")
 	f[factInProgress] = fmt.Sprint(inProgress)
 	isPrimary := false
@@ -288,6 +301,9 @@ func check(t *driver.Topology, r driver.Request) error {
 		return fmt.Errorf("site %s: Cluster %s does not name %s among its spec.externalClusters, so CloudNativePG would refuse to make it declare %s primary; add %s there, through Git, before the run",
 			s.Name, s.Facts[factCluster], toSt.Facts[factCluster], toSt.Facts[factCluster], toSt.Facts[factCluster])
 	}
+	if l := cannotFollow(t, r); r.Mode == failoverv1.ModePlanned && len(l) > 0 {
+		return errors.New(cannotFollowMessage(&l[0], toSt.Facts[factCluster]) + "; add one, through Git, before the run")
+	}
 	for _, s := range t.Sites {
 		if s.Reachable && s.Facts[factEnabled] != "" {
 			return fmt.Errorf("site %s: Cluster %s uses spec.replica.enabled; Tack needs the distributed topology with spec.replica.primary", s.Name, s.Facts[factCluster])
@@ -343,6 +359,30 @@ func lacksTo(t *driver.Topology, r driver.Request) []driver.SiteState {
 	return out
 }
 
+// cannotFollow returns the sites that answer, other than to, whose Cluster
+// names to's among its external clusters without a way to take WAL from it:
+// the run makes each of them stream from to ([RFC#0004] Requirement 12).
+func cannotFollow(t *driver.Topology, r driver.Request) []driver.SiteState {
+	toSt, ok := t.Site(r.To)
+	if !ok {
+		return nil
+	}
+	to := toSt.Facts[factCluster]
+	var out []driver.SiteState
+	for _, s := range t.Sites {
+		if s.Reachable && s.Name != r.To && slices.Contains(strings.Split(s.Facts[factExternal], ","), to) &&
+			!slices.Contains(strings.Split(s.Facts[factStreams], ","), to) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func cannotFollowMessage(s *driver.SiteState, to string) string {
+	return fmt.Sprintf("site %s: Cluster %s names %s in spec.externalClusters without connectionParameters, barmanObjectStore or a plugin, so it cannot take WAL from %s once the run sets its spec.replica.source to %s",
+		s.Name, s.Facts[factCluster], to, to, to)
+}
+
 // Notes implements driver.Noter. A site loss whose sites lack to's Cluster
 // among their external clusters is not refused: Git, the way to add it,
 // may have gone with the lost site. The step that makes such a site
@@ -366,6 +406,9 @@ func (d Driver) Notes(w *failoverv1.WorkloadSpec, t *driver.Topology, r driver.R
 		notes = append(notes, fmt.Sprintf("warning: site %s: Cluster %s does not name %s among its spec.externalClusters, so CloudNativePG refuses to make it declare %s primary: the run stops at step %s, %s, and that step changes nothing. To go on, add %s to that list, at the site and in Git, then resume the run",
 			s.Name, s.Facts[factCluster], to, to, d.Demotion(r, s.Name), when, to))
 	}
+	for _, s := range cannotFollow(t, r) {
+		notes = append(notes, "warning: "+cannotFollowMessage(&s, to)+fmt.Sprintf(": it takes no WAL after step %s. Add one, at the site and in Git", d.Demotion(r, s.Name)))
+	}
 	return notes
 }
 
@@ -378,6 +421,9 @@ func (d Driver) Steps(w *failoverv1.WorkloadSpec, r driver.Request) ([]failoverv
 	}
 	toName := to.CNPG.Cluster.Name
 	b := &builder{w: w, toName: toName}
+	if r.Legacy == driver.Current {
+		b.source = toName
+	}
 	var follow []failoverv1.FollowUp
 
 	switch r.Mode {
@@ -385,8 +431,8 @@ func (d Driver) Steps(w *failoverv1.WorkloadSpec, r driver.Request) ([]failoverv
 		if from.CNPG.Pooler != nil {
 			b.scale(from, 0)
 		}
-		b.patch("demote-"+from.Name, from, ClusterRef(from), "demote Cluster "+from.CNPG.Cluster.Name+": declare "+toName+" primary and drop any old token",
-			replicaPatch(toName, nil))
+		b.patch("demote-"+from.Name, from, ClusterRef(from), "demote Cluster "+from.CNPG.Cluster.Name+": declare "+toName+" primary and drop any old token"+b.follows(),
+			replicaPatch(toName, b.source, nil))
 		b.wait("wait-demoted-"+from.Name, from, ClusterRef(from), "wait until Cluster "+from.CNPG.Cluster.Name+" has demoted and published its demotion token",
 			w.Timeouts.Demotion.Duration,
 			cond("{.status.demotionToken}", failoverv1.OpNotEmpty, ""),
@@ -398,13 +444,13 @@ func (d Driver) Steps(w *failoverv1.WorkloadSpec, r driver.Request) ([]failoverv
 		})
 		token := "$(" + TokenKey + ")"
 		b.patch("promote-"+to.Name, to, ClusterRef(to), "promote Cluster "+toName+" with the demotion token, in one patch",
-			replicaPatch(toName, &token))
+			replicaPatch(toName, "", &token))
 		b.wait("wait-promoted-"+to.Name, to, ClusterRef(to), "wait until Cluster "+toName+" has used the token and runs a healthy primary",
 			w.Timeouts.Promotion.Duration,
 			cond("{.status.lastPromotionToken}", failoverv1.OpEquals, token),
 			cond("{.status.instancesReportedState.*.isPrimary}", failoverv1.OpContains, "true"),
 			cond("{.status.phase}", failoverv1.OpEquals, PhaseHealthy))
-		if !r.Legacy {
+		if r.Legacy != driver.V160 {
 			// Stop early when replay stands still short of the token
 			// ([RFC#0004] Requirement 18).
 			last := &b.steps[len(b.steps)-1]
@@ -416,22 +462,22 @@ func (d Driver) Steps(w *failoverv1.WorkloadSpec, r driver.Request) ([]failoverv
 		b.poolers(r)
 
 	case failoverv1.ModeSiteLoss:
-		b.patch("fence-"+from.Name, from, ClusterRef(from), "fence Cluster "+from.CNPG.Cluster.Name+": declare "+toName+" primary, so it never runs as primary again",
-			replicaPatch(toName, nil))
+		b.patch("fence-"+from.Name, from, ClusterRef(from), "fence Cluster "+from.CNPG.Cluster.Name+": declare "+toName+" primary, so it never runs as primary again"+b.follows(),
+			replicaPatch(toName, b.source, nil))
 		if from.CNPG.Pooler != nil {
 			b.scale(from, 0)
 		}
-		if !r.Legacy {
+		if r.Legacy != driver.V160 {
 			b.record("record-position-"+to.Name, to, ClusterRef(to), RecordPosition, nil,
 				"record in the ledger how far Cluster "+toName+" reaches right before its promotion: the old primary's writes after it are not in the new history")
 		}
 		b.patch("promote-"+to.Name, to, ClusterRef(to), "promote Cluster "+toName+" without a token",
-			replicaPatch(toName, nil))
+			replicaPatch(toName, "", nil))
 		b.wait("wait-promoted-"+to.Name, to, ClusterRef(to), "wait until Cluster "+toName+" runs a healthy primary",
 			w.Timeouts.Promotion.Duration,
 			cond("{.status.instancesReportedState.*.isPrimary}", failoverv1.OpContains, "true"),
 			cond("{.status.phase}", failoverv1.OpEquals, PhaseHealthy))
-		if !r.Legacy {
+		if r.Legacy != driver.V160 {
 			b.record("record-fork-"+to.Name, to, ClusterRef(to), RecordFork, nil,
 				"record in the ledger the timeline on which Cluster "+toName+"'s new history starts")
 		}
@@ -439,7 +485,7 @@ func (d Driver) Steps(w *failoverv1.WorkloadSpec, r driver.Request) ([]failoverv
 		if to.CNPG.Pooler != nil {
 			b.scale(to, to.CNPG.Pooler.Instances)
 		}
-		if !r.Legacy {
+		if r.Legacy != driver.V160 {
 			b.keepOld(from)
 		}
 		follow = append(follow, failoverv1.FollowUp{
@@ -456,7 +502,7 @@ func (d Driver) Steps(w *failoverv1.WorkloadSpec, r driver.Request) ([]failoverv
 		return nil, nil, err
 	}
 	b.steps = append(b.steps, verify...)
-	if !r.Legacy {
+	if r.Legacy != driver.V160 {
 		timeout := DefaultArchivingTimeout
 		if t := w.Timeouts.Archiving; t != nil {
 			timeout = t.Duration
@@ -498,7 +544,7 @@ func checkTarget(toSt *driver.SiteState, r driver.Request) error {
 
 // GitChange implements driver.Driver. Git never holds a promotion token:
 // a used token that comes back after removal makes CloudNativePG refuse to
-// run the cluster.
+// run the cluster. Every site but to streams from to.
 func (Driver) GitChange(w *failoverv1.WorkloadSpec, _ *driver.Topology, r driver.Request) ([]driver.FieldChange, error) {
 	_, to, err := sites(w, r)
 	if err != nil {
@@ -508,10 +554,11 @@ func (Driver) GitChange(w *failoverv1.WorkloadSpec, _ *driver.Topology, r driver
 	var out []driver.FieldChange
 	for i := range w.Sites {
 		s := &w.Sites[i]
-		out = append(out,
-			driver.FieldChange{Site: s.Name, Object: ClusterRef(s), Field: FieldPrimary, Value: &primary},
-			driver.FieldChange{Site: s.Name, Object: ClusterRef(s), Field: FieldToken, Optional: true},
-		)
+		out = append(out, driver.FieldChange{Site: s.Name, Object: ClusterRef(s), Field: FieldPrimary, Value: &primary})
+		if s.Name != r.To && r.Legacy == driver.Current {
+			out = append(out, driver.FieldChange{Site: s.Name, Object: ClusterRef(s), Field: FieldSource, Value: &primary})
+		}
+		out = append(out, driver.FieldChange{Site: s.Name, Object: ClusterRef(s), Field: FieldToken, Optional: true})
 		if s.CNPG.Pooler != nil {
 			n := "0"
 			if s.Name == r.To {
@@ -524,7 +571,7 @@ func (Driver) GitChange(w *failoverv1.WorkloadSpec, _ *driver.Topology, r driver
 }
 
 // Verify implements driver.Driver: the new primary's Cluster runs a healthy
-// primary; any other site's Cluster declares it.
+// primary; any other site's Cluster declares it, and streams from it.
 func (Driver) Verify(w *failoverv1.WorkloadSpec, r driver.Request, site string) ([]failoverv1.Step, error) {
 	_, to, err := sites(w, r)
 	if err != nil {
@@ -542,9 +589,12 @@ func (Driver) Verify(w *failoverv1.WorkloadSpec, r driver.Request, site string) 
 			cond("{.status.instancesReportedState.*.isPrimary}", failoverv1.OpContains, "true"),
 			cond("{.status.phase}", failoverv1.OpEquals, PhaseHealthy))
 	} else {
+		conds := []failoverv1.Condition{cond("{.spec.replica.primary}", failoverv1.OpEquals, to.CNPG.Cluster.Name)}
+		if r.Legacy == driver.Current {
+			conds = append(conds, cond("{.spec.replica.source}", failoverv1.OpEquals, to.CNPG.Cluster.Name))
+		}
 		b.wait("verify-"+site, s, ClusterRef(s), "verify that Cluster "+s.CNPG.Cluster.Name+" declares "+to.CNPG.Cluster.Name+" primary",
-			w.Timeouts.Promotion.Duration,
-			cond("{.spec.replica.primary}", failoverv1.OpEquals, to.CNPG.Cluster.Name))
+			w.Timeouts.Promotion.Duration, conds...)
 	}
 	return b.steps, nil
 }
@@ -552,7 +602,18 @@ func (Driver) Verify(w *failoverv1.WorkloadSpec, r driver.Request, site string) 
 type builder struct {
 	w      *failoverv1.WorkloadSpec
 	toName string
+	// source is the Cluster that every site but to streams from after the
+	// run; empty in a legacy plan, which left spec.replica.source as it was.
+	source string
 	steps  []failoverv1.Step
+}
+
+// follows says, in a step's description, that a site takes WAL from to.
+func (b *builder) follows() string {
+	if b.source == "" {
+		return ""
+	}
+	return "; it takes WAL from " + b.source
 }
 
 func (b *builder) add(s failoverv1.Step) {
@@ -612,15 +673,16 @@ func (b *builder) wait(id string, s *failoverv1.Site, obj failoverv1.ObjectRef, 
 		Wait: &failoverv1.WaitStep{Object: obj, Conditions: conds, Timeout: metav1.Duration{Duration: timeout}}})
 }
 
-// declareOthers makes every other site's Cluster declare the new primary.
+// declareOthers makes every other site's Cluster declare the new primary,
+// and stream from it.
 func (b *builder) declareOthers(r driver.Request) {
 	for i := range b.w.Sites {
 		s := &b.w.Sites[i]
 		if s.Name == r.From || s.Name == r.To {
 			continue
 		}
-		b.patch("declare-"+s.Name, s, ClusterRef(s), "make Cluster "+s.CNPG.Cluster.Name+" declare "+b.toName+" primary",
-			replicaPatch(b.toName, nil))
+		b.patch("declare-"+s.Name, s, ClusterRef(s), "make Cluster "+s.CNPG.Cluster.Name+" declare "+b.toName+" primary"+b.follows(),
+			replicaPatch(b.toName, b.source, nil))
 	}
 }
 
@@ -650,12 +712,18 @@ func (b *builder) scale(s *failoverv1.Site, n int32) {
 		b.w.Timeouts.Promotion.Duration, cond("{.status.readyReplicas}", failoverv1.OpEquals, fmt.Sprint(n)))
 }
 
-func replicaPatch(primary string, token *string) string {
+// replicaPatch declares primary, sets source unless it is empty, and sets
+// the promotion token or removes it.
+func replicaPatch(primary, source string, token *string) string {
 	tok := "null"
 	if token != nil {
 		tok = jsonString(*token)
 	}
-	return fmt.Sprintf(`{"spec":{"replica":{"primary":%s,"promotionToken":%s}}}`, jsonString(primary), tok)
+	src := ""
+	if source != "" {
+		src = `,"source":` + jsonString(source)
+	}
+	return fmt.Sprintf(`{"spec":{"replica":{"primary":%s%s,"promotionToken":%s}}}`, jsonString(primary), src, tok)
 }
 
 func cond(path string, op failoverv1.Operator, value string) failoverv1.Condition {

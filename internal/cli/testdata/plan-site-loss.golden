@@ -40,8 +40,8 @@ Hold
         request a reconcile of Kustomizations flux-system/b on the artifact Flux has, without a Git fetch; wait up to 5m0s
 Failover
    7. fence-a  site a (waits for the site if unreachable)
-      fence Cluster pg-a: declare pg-b primary, so it never runs as primary again
-        patch Cluster db/pg-a (merge): {"spec":{"replica":{"primary":"pg-b","promotionToken":null}}}
+      fence Cluster pg-a: declare pg-b primary, so it never runs as primary again; it takes WAL from pg-b
+        patch Cluster db/pg-a (merge): {"spec":{"replica":{"primary":"pg-b","source":"pg-b","promotionToken":null}}}
    8. pooler-a  site a (waits for the site if unreachable)
       set Pooler pg-a-pooler-rw to 0 instances
         patch Pooler db/pg-a-pooler-rw (merge): {"spec":{"instances":0}}
@@ -86,6 +86,7 @@ PromoteToGitOps
   19. git-commit  Git
       commit the live state to https://git.example.com/gitops.git branch main
         clusters/a/cluster.yaml: spec.replica.primary = "pg-b"  (site a, Cluster db/pg-a spec.replica.primary)
+        clusters/a/cluster.yaml: spec.replica.source = "pg-b"  (site a, Cluster db/pg-a spec.replica.source)
         clusters/a/cluster.yaml: spec.replica.promotionToken removed  (site a, Cluster db/pg-a spec.replica.promotionToken)
         clusters/a/pooler.yaml: spec.instances = 0  (site a, Pooler db/pg-a-pooler-rw spec.instances)
         clusters/b/cluster.yaml: spec.replica.primary = "pg-b"  (site b, Cluster db/pg-b spec.replica.primary)

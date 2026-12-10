@@ -24,18 +24,22 @@ import (
 // change. Gitops checks those at the commit ([RFC#0006] Requirement 15).
 // Descriptions are not compared: they do not act.
 func (e *Env) checkPlan(sf *failoverv1.SiteFailover) error {
-	want, err := e.replan(sf, false)
+	want, err := e.replan(sf, driver.Current)
+	var diff string
+	if err == nil {
+		if diff = planDiff(sf.Spec.Steps, want); diff == "" {
+			return nil
+		}
+	}
+	// A ledger that an earlier release wrote holds the steps it planned.
+	for _, l := range driver.Legacies {
+		if old, err := e.replan(sf, l); err == nil && planDiff(sf.Spec.Steps, old) == "" {
+			return nil
+		}
+	}
 	if err != nil {
 		return fmt.Errorf("%w: the steps of run %s differ from what driver %s plans from the run's Workload: %v. %s",
 			ErrCannotResume, sf.Name, sf.Spec.Workload.Spec.Driver, err, planWayOn())
-	}
-	diff := planDiff(sf.Spec.Steps, want)
-	if diff == "" {
-		return nil
-	}
-	// A ledger that v1.6.0 or earlier wrote holds the steps they planned.
-	if old, err := e.replan(sf, true); err == nil && planDiff(sf.Spec.Steps, old) == "" {
-		return nil
 	}
 	return fmt.Errorf("%w: the steps of run %s differ from what driver %s plans from the run's Workload: %s. %s",
 		ErrCannotResume, sf.Name, sf.Spec.Workload.Spec.Driver, diff, planWayOn())
@@ -70,7 +74,7 @@ func planWayOn() string {
 }
 
 // replan composes the run's plan from its ledger, as MakePlan composed it.
-func (e *Env) replan(sf *failoverv1.SiteFailover, legacy bool) ([]failoverv1.Step, error) {
+func (e *Env) replan(sf *failoverv1.SiteFailover, legacy driver.Legacy) ([]failoverv1.Step, error) {
 	w := sf.Spec.Workload.Spec.DeepCopy()
 	if err := e.Driver.Validate(w); err != nil {
 		return nil, err

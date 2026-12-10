@@ -20,6 +20,8 @@ spec:
     branch: main
     fields:
     - {site: a, object: {kind: Cluster, namespace: db, name: pg-a}, field: spec.replica.primary, file: apps/db/values-a.yaml, path: cnpg.replica.primary}
+    - {site: a, object: {kind: Cluster, namespace: db, name: pg-a}, field: spec.replica.source, file: apps/db/values-a.yaml, path: cnpg.replica.source}
     - {site: a, object: {kind: Pooler, namespace: db, name: pg-a-pooler-rw}, field: spec.instances, file: apps/db/values-a.yaml, path: pooler.instances}
     - {site: b, object: {kind: Cluster, namespace: db, name: pg-b}, field: spec.replica.primary, file: apps/db/values-b.yaml, path: cnpg.replica.primary}
+    - {site: b, object: {kind: Cluster, namespace: db, name: pg-b}, field: spec.replica.source, file: apps/db/values-b.yaml, path: cnpg.replica.source}
     - {site: b, object: {kind: Pooler, namespace: db, name: pg-b-pooler-rw}, field: spec.instances, file: apps/db/values-b.yaml, path: pooler.instances}

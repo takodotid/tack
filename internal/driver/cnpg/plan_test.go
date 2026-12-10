@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -347,14 +348,15 @@ func TestWaitTimeouts(t *testing.T) {
 }
 
 // RFC0004 Requirement 9: Verify at to waits for a healthy primary that
-// declares itself; at any other site, for its Cluster to declare to's.
+// declares itself; at any other site, for its Cluster to declare to's and
+// stream from it.
 func TestVerify(t *testing.T) {
 	w := spec3()
 	req := driver.Request{From: "a", To: "b", Mode: failoverv1.ModePlanned}
 	for site, want := range map[string][]string{
 		"b": {`{.spec.replica.primary} Equals "pg-b"`, `{.status.instancesReportedState.*.isPrimary} Contains "true"`, `{.status.phase} Equals "Cluster in healthy state"`},
-		"a": {`{.spec.replica.primary} Equals "pg-b"`},
-		"c": {`{.spec.replica.primary} Equals "pg-b"`},
+		"a": {`{.spec.replica.primary} Equals "pg-b"`, `{.spec.replica.source} Equals "pg-b"`},
+		"c": {`{.spec.replica.primary} Equals "pg-b"`, `{.spec.replica.source} Equals "pg-b"`},
 	} {
 		steps, err := Driver{}.Verify(w, req, site)
 		if err != nil || len(steps) != 1 || steps[0].Type != failoverv1.StepWait || steps[0].ID != "verify-"+site || steps[0].Site != site {
@@ -481,21 +483,38 @@ func TestDemotionNamesPlannedSteps(t *testing.T) {
 // CloudNativePG's webhook refuses to make pg-b declare pg-c primary,
 // "External cluster pg-c not found", in a step after the promotion. A
 // planned plan therefore refuses, before any step, a site whose Cluster
-// does not name the new primary among its spec.externalClusters. A
-// site-loss plan notes it instead, with the step where the run stops (Git,
-// the way to add it, may have gone with the lost site). The new primary's
-// own list, and a site that gives no answer, are not read.
+// does not name the new primary among its spec.externalClusters, or names
+// it with no way to take WAL from it, which the run makes its source. A
+// site-loss plan notes it instead, with the step where the run stops or
+// the site stops taking WAL (Git, the way to fix it, may have gone with
+// the lost site). The new primary's own list, and a site that gives no
+// answer, are not read.
 func TestPlanRefusesPrimaryNotAmongExternalClusters(t *testing.T) {
-	without := func(site, name string) func(map[string]*unstructured.Unstructured) {
+	edit := func(site, name string, change func(e map[string]any) any) func(map[string]*unstructured.Unstructured) {
 		return func(cs map[string]*unstructured.Unstructured) {
 			var kept []any
 			for _, e := range cs[site].Object["spec"].(map[string]any)["externalClusters"].([]any) {
 				if e.(map[string]any)["name"] != name {
 					kept = append(kept, e)
+				} else if e := change(e.(map[string]any)); e != nil {
+					kept = append(kept, e)
 				}
 			}
 			cs[site].Object["spec"].(map[string]any)["externalClusters"] = kept
 		}
+	}
+	without := func(site, name string) func(map[string]*unstructured.Unstructured) {
+		return edit(site, name, func(map[string]any) any { return nil })
+	}
+	// with keeps only the name, and the keys given.
+	with := func(site, name string, keys map[string]any) func(map[string]*unstructured.Unstructured) {
+		return edit(site, name, func(map[string]any) any {
+			e := map[string]any{"name": name}
+			for k, v := range keys {
+				e[k] = v
+			}
+			return e
+		})
 	}
 	planned := driver.Request{From: "a", To: "b", Mode: failoverv1.ModePlanned}
 	siteLoss := driver.Request{From: "a", To: "b", Mode: failoverv1.ModeSiteLoss}
@@ -519,6 +538,14 @@ func TestPlanRefusesPrimaryNotAmongExternalClusters(t *testing.T) {
 			note: "warning: site a: Cluster pg-a does not name pg-b among its spec.externalClusters, so CloudNativePG refuses to make it declare pg-b primary: the run stops at step fence-a, before the promotion of pg-b, and that step changes nothing."},
 		{name: "to's own list", req: planned, edit: without("b", "pg-b")},
 		{name: "a site that gives no answer", req: siteLoss, edit: without("a", "pg-b"), down: "a"},
+		{name: "a third site with no way to take WAL from to", req: planned, edit: with("c", "pg-b", nil),
+			want: "site c: Cluster pg-c names pg-b in spec.externalClusters without connectionParameters, barmanObjectStore or a plugin, so it cannot take WAL from pg-b once the run sets its spec.replica.source to pg-b"},
+		{name: "a third site with no way to take WAL from to, in a site loss", req: siteLoss, edit: with("c", "pg-b", nil), down: "a",
+			note: "warning: site c: Cluster pg-c names pg-b in spec.externalClusters without connectionParameters, barmanObjectStore or a plugin, so it cannot take WAL from pg-b once the run sets its spec.replica.source to pg-b: it takes no WAL after step declare-c."},
+		{name: "a third site that takes WAL from to's archive", req: planned,
+			edit: with("c", "pg-b", map[string]any{"plugin": map[string]any{"name": "barman-cloud.cloudnative-pg.io"}})},
+		{name: "a third site that takes WAL from to's object store", req: planned,
+			edit: with("c", "pg-b", map[string]any{"barmanObjectStore": map[string]any{"destinationPath": "s3://b"}})},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			cs := map[string]*unstructured.Unstructured{}
@@ -562,5 +589,76 @@ func TestPlanRefusesPrimaryNotAmongExternalClusters(t *testing.T) {
 				t.Errorf("notes %q, want %q", notes, tt.note)
 			}
 		})
+	}
+}
+
+// RFC0004 Requirements 6 to 8: every patch that makes a site other than to
+// declare to's Cluster primary also makes it stream from to, and so does
+// the Git change; to's own source is left as it is. A replica whose source
+// stays the old primary follows it when it returns, past the fork, and two
+// replicas whose sources name each other take WAL only from the archive.
+// A ledger of v1.7.1 holds neither, and still resumes.
+func TestEverySiteStreamsFromTo(t *testing.T) {
+	w := spec3()
+	for _, mode := range []failoverv1.Mode{failoverv1.ModePlanned, failoverv1.ModeSiteLoss} {
+		req := driver.Request{From: "a", To: "b", Mode: mode}
+		steps, _, err := Driver{}.Steps(w, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sources := map[string]string{}
+		for _, s := range steps {
+			if s.Type != failoverv1.StepPatch || s.Patch.Object.Kind != "Cluster" {
+				continue
+			}
+			var p struct {
+				Spec struct {
+					Replica map[string]any `json:"replica"`
+				} `json:"spec"`
+			}
+			if err := json.Unmarshal([]byte(s.Patch.Merge), &p); err != nil {
+				t.Fatal(err)
+			}
+			if src, ok := p.Spec.Replica["source"]; ok {
+				sources[s.ID] = fmt.Sprint(src)
+			}
+		}
+		want := map[string]string{"declare-c": "pg-b"}
+		if mode == failoverv1.ModePlanned {
+			want["demote-a"] = "pg-b"
+		} else {
+			want["fence-a"] = "pg-b"
+		}
+		if !maps.Equal(sources, want) {
+			t.Errorf("%s: patches set source %v, want %v", mode, sources, want)
+		}
+
+		changes, err := Driver{}.GitChange(w, nil, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		git := map[string]string{}
+		for _, c := range changes {
+			if c.Field == FieldSource {
+				git[c.Site] = *c.Value
+			}
+		}
+		if want := map[string]string{"a": `"pg-b"`, "c": `"pg-b"`}; !maps.Equal(git, want) {
+			t.Errorf("%s: Git sets source %v, want %v", mode, git, want)
+		}
+
+		req.Legacy = driver.V171
+		steps, _, _ = Driver{}.Steps(w, req)
+		changes, _ = Driver{}.GitChange(w, nil, req)
+		for _, s := range steps {
+			if s.Patch != nil && strings.Contains(s.Patch.Merge, "source") {
+				t.Errorf("%s: a v1.7.1 plan sets source in %s", mode, s.ID)
+			}
+		}
+		for _, c := range changes {
+			if c.Field == FieldSource {
+				t.Errorf("%s: a v1.7.1 plan sets source in Git at site %s", mode, c.Site)
+			}
+		}
 	}
 }
