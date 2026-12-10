@@ -1,7 +1,7 @@
 // The Go tools of make lint and make sbom, apart from the main module, so that they never change its dependencies.
 module github.com/takodotid/tack/hack/tools
 
-go 1.27.4
+go 1.27.5
 
 tool (
 	github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod
