@@ -379,6 +379,8 @@ func TestPruneDeletesRunWhoseRebuildIsDone(t *testing.T) {
 	}{
 		{name: "rebuilt an hour after the run started", member: created(testenv.Cluster("a", "b", false, nil), started.Add(time.Hour))},
 		{name: "rebuilt 10 s after", member: created(testenv.Cluster("a", "b", false, nil), started.Add(10*time.Second))},
+		{name: "created 9 s after, within the clocks' margin", member: created(testenv.Cluster("a", "b", false, nil), started.Add(9*time.Second)),
+			keep: "follow-up Rebuild for site a: its member was created at 2026-10-27T07:15:09Z, not 10s or more after the run's ledger at 2026-10-27T07:15:00Z"},
 		{name: "created 5 s after, within the clocks' margin", member: created(testenv.Cluster("a", "b", false, nil), started.Add(5*time.Second)),
 			keep: "follow-up Rebuild for site a: its member was created at 2026-10-27T07:15:05Z, not 10s or more after the run's ledger at 2026-10-27T07:15:00Z"},
 		{name: "created before the run", member: created(testenv.Cluster("a", "b", false, nil), started.Add(-time.Hour)),
