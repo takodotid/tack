@@ -2,6 +2,15 @@
 
 Newest first. What to do before an upgrade is in [Upgrade](docs/guide/upgrade.md), in the section each entry links.
 
+## v1.7.2 (2026-12-09)
+
+[Release](https://github.com/takodotid/tack/releases/tag/v1.7.2) · [Upgrade from v1.7.1](docs/guide/upgrade.md#v171-to-v172)
+
+- A run makes every site but the new primary's stream from the new primary: it sets `spec.replica.source` with `spec.replica.primary`, live and in Git. A replica no longer follows a returning old primary past the fork, and two replicas no longer stream from each other.
+- A planned switchover is refused when a site's Cluster names the target in `spec.externalClusters` with no connection, object store or plugin to take WAL from. A site-loss plan warns.
+- A planned switchover to a site left to rebuild counts its member as rebuilt only when created 10 s or more after the earlier run started.
+- [What fencing does](docs/operations.md#what-fencing-does) says which changes by hand Flux undoes, and how to set a fence that stays.
+
 ## v1.7.1 (2026-12-02)
 
 [Release](https://github.com/takodotid/tack/releases/tag/v1.7.1) · [Upgrade from v1.7.0](docs/guide/upgrade.md#v170-to-v171)

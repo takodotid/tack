@@ -10,6 +10,13 @@ Upgrade the CRD before the CLI, and every operator's CLI together.
 
 Then read the section of each release skipped over, newest first. The [changelog](../../CHANGELOG.md) lists what each release changed.
 
+### v1.7.1 to v1.7.2
+
+- **CRD:** unchanged.
+- A Workload that maps fields with `spec.git.fields` and has no `spec.git.find` needs a mapping for `spec.replica.source` of each site's Cluster, or the plan fails and names it ([Workload](../workload.md)).
+- Each run sets `spec.replica.source` to the new primary at every other site, in Git too ([RFC#0004](../../rfcs/RFC0004.md#requirements), Requirements 6 to 8). Each Cluster must name the target in `spec.externalClusters` with `connectionParameters`, `barmanObjectStore` or a plugin, or a planned switchover is refused (Requirement 12).
+- A ledger written by v1.7.1 or earlier resumes with the steps it planned.
+
 ### v1.7.0 to v1.7.1
 
 - **CRD:** unchanged.
