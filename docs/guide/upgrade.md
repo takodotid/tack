@@ -10,9 +10,10 @@ Upgrade the CRD before the CLI, and every operator's CLI together.
 
 Then read the section of each release skipped over, newest first. The [changelog](../../CHANGELOG.md) lists what each release changed.
 
-### v1.7.1 to v1.7.2
+### v1.7.1 to v1.8.0
 
-- **CRD:** unchanged.
+- **CRD:** `spec.mode` also takes `Hibernate` and `Rehydrate`. A site whose CRD is older refuses the ledger of `tack hibernate` and `tack rehydrate`.
+- `tack hibernate` and `tack rehydrate` need the rights of `run` and `resume` at the site ([Permissions](../permissions.md)).
 - A Workload that maps fields with `spec.git.fields` and has no `spec.git.find` needs a mapping for `spec.replica.source` of each site's Cluster, or the plan fails and names it ([Workload](../workload.md)).
 - Each run sets `spec.replica.source` to the new primary at every other site, in Git too ([RFC#0004](../../rfcs/RFC0004.md#requirements), Requirements 6 to 8). Each Cluster must name the target in `spec.externalClusters` with `connectionParameters`, `barmanObjectStore` or a plugin, or a planned switchover is refused (Requirement 12).
 - A ledger written by v1.7.1 or earlier resumes with the steps it planned.

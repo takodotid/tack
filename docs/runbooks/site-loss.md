@@ -14,8 +14,8 @@ If the old site still runs, its Cluster stays primary and takes writes, so there
 | Check | How |
 |---|---|
 | The old site is down, not only cut off from this host | Check from a second vantage point with another network path: another site, an out-of-band console, the provider's status page, monitoring. |
-| The old primary cannot take writes | Fence it out of band: stop its database nodes, cut its network at the edge, or power it off. On a Flux-applied Cluster, a fence set with plain `kubectl` goes at the next reconcile: [operations.md](../operations.md#what-fencing-does). |
-| The old site's applications cannot write | Stop the applications or their Pooler out of band, or cut the site's network at the edge or power it off. Flux puts back a replica count that Git sets at its next reconcile. |
+| The old primary cannot take writes | Where the old site's API answers this host: `tack hibernate OLD -f workload.yaml`, which also pauses its Pooler ([operations.md](../operations.md#what-fencing-does)). Otherwise out of band: stop its database nodes, cut its network at the edge, or power it off. A change by hand on a Flux-applied object can go at the next reconcile. |
+| The old site's applications cannot write | `tack hibernate` covers those that write through the Pooler. Stop the others out of band, or cut the site's network at the edge or power it off. |
 | Clients no longer reach the old primary | With Strait, at each site that answers, the SiteService's `status.route.members` names no member of the old site. The command is under this table. |
 | The new site is a healthy replica | `tack plan -f workload.yaml --to NEW --mode site-loss` shows it as a healthy `Replica`. |
 
@@ -35,8 +35,9 @@ kubectl --context SITE -n NS get siteservice NAME -o jsonpath='{.status.route.me
    - Pick the most caught-up site. The plan's `WAL positions` mark one as `most caught up`. The plan refuses a `NEW` that is behind another replica that answers, and names the one to promote. What `NEW` never received is lost: [wal-rpo-rto.md](../wal-rpo-rto.md).
    - To promote a site that is behind anyway (for example, the most caught-up site cannot serve), add `--accept-behind` to the plan and the run. The run then records a `Rebuild` for each replica that was ahead, since it holds writes that `NEW` lacks and cannot follow `NEW`.
 2. Run: `tack run -f workload.yaml --to NEW --mode site-loss`, with `--accept-behind` if the plan needed it. The steps at the lost site are `Deferred`. If Git is down too, the run waits, with exit code 4: [break-glass](../operations.md#break-glass).
-3. When the old site answers again, resume: `tack resume RUN -f workload.yaml`. If the site answers as primary, or its Cluster still declares itself primary, the run stops with `FencedSiteIsPrimary`: [stop-reasons.md](stop-reasons.md#fencedsiteisprimary). The plan says so when the old site's API answers but its instances are down: the run stops the same way before its first step there.
+3. When the old site answers again, resume: `tack resume RUN -f workload.yaml`. If the site answers as primary, or its Cluster still declares itself primary, the run stops with `FencedSiteIsPrimary`: [stop-reasons.md](stop-reasons.md#fencedsiteisprimary). The plan says so when the old site's API answers but its instances are down: the run stops the same way before its first step there. A site stopped with `tack hibernate` runs no instance and still declares itself primary: resume with `--fence OLD`.
 4. Rebuild the old primary: [rebuild-old-primary.md](rebuild-old-primary.md).
+5. If the old site was hibernated: `tack rehydrate OLD -f workload.yaml` resumes its Pooler.
 
 ## When Tack refuses the lost site
 

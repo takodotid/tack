@@ -113,6 +113,8 @@ spec:
                 enum:
                 - Planned
                 - SiteLoss
+                - Hibernate
+                - Rehydrate
                 type: string
               steps:
                 description: Steps is the plan, in the order the run takes them.
@@ -1545,6 +1547,8 @@ spec:
                 enum:
                 - Planned
                 - SiteLoss
+                - Hibernate
+                - Rehydrate
                 type: string
               steps:
                 description: Steps is the plan, in the order the run takes them.

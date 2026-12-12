@@ -154,6 +154,7 @@ Any other error. Fix the cause the message names, then `tack resume RUN -f workl
 | `verify-noop-SITE`, with a Kustomization not `Ready` | Flux did not end a reconcile with `ReconciliationSucceeded` within `timeouts.flux`. | Fix the Kustomization, then resume. |
 | `verify-noop-SITE`: `the Kustomization NS/NAME at site SITE is suspended (spec.suspend)` | A released object's Kustomization is suspended: Flux applies nothing to it. | Find out who suspended it, and why. Run `flux --context SITE_CTX resume kustomization NAME -n NS`, then resume the run. |
 | `routing-SITE` | Strait did not route to T's member alone within `timeouts.routing`. Every release is done. | Check the `SiteService` at that site, then resume. |
+| `kept-hibernate-SITE` or `kept-pause-SITE` | Flux removed what `tack hibernate` set: another field manager took it over, or Git sets it. | Find which with `kubectl --context SITE_CTX -n NS get cluster NAME --show-managed-fields -o yaml`. Fix it, then abandon the run ([abandon-run.md](abandon-run.md)) and run `tack hibernate` again. |
 | `... is no longer held by this run, so Flux may apply Git over the change` | Someone removed a hold during the run. | Find out who, and why. If the workload was also changed by hand, abandon the run ([abandon-run.md](abandon-run.md)). Otherwise hold the object again as the message says, then resume. |
 
 - A `git-commit` mismatch comes from a ledger written outside Tack, or a manifest moved in Git after the plan.

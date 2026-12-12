@@ -62,6 +62,14 @@ func complete(root *cobra.Command) {
 		// RUN names live in ledgers at the sites: completing them would
 		// contact a cluster.
 		cmd.ValidArgsFunction = fixed()
+		if cmd.Name() == "hibernate" || cmd.Name() == "rehydrate" {
+			cmd.ValidArgsFunction = func(cmd *cobra.Command, args []string, s string) ([]string, cobra.ShellCompDirective) {
+				if len(args) > 0 {
+					return nil, cobra.ShellCompDirectiveNoFileComp
+				}
+				return sites(cmd, args, s)
+			}
+		}
 		flags := cmd.Flags()
 		reg := func(name string, f func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective)) {
 			if flags.Lookup(name) != nil {

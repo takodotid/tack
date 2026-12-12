@@ -177,6 +177,7 @@ func (Driver) Discover(ctx context.Context, w *failoverv1.WorkloadSpec, c kube.C
 func read(st *driver.SiteState, u *unstructured.Unstructured, byCluster map[string]string) {
 	f := st.Facts
 	f[factCluster] = u.GetName()
+	f[factHibernation] = u.GetAnnotations()[AnnotationHibernation]
 	self, _, _ := unstructured.NestedString(u.Object, "spec", "replica", "self")
 	if self == "" {
 		self = u.GetName()
@@ -240,6 +241,9 @@ func read(st *driver.SiteState, u *unstructured.Unstructured, byCluster map[stri
 		u.GetNamespace(), u.GetName(), phase, orNone(primary), orNone(current))
 	if inProgress {
 		st.Summary += ", demotion in progress"
+	}
+	if f[factHibernation] == "on" {
+		st.Summary += ", hibernated"
 	}
 	if hasEnabled {
 		st.Summary += ", uses spec.replica.enabled (Tack needs spec.replica.primary)"
@@ -330,7 +334,7 @@ func check(t *driver.Topology, r driver.Request) error {
 		}
 	case failoverv1.ModeSiteLoss:
 		if fromSt != nil && fromSt.Reachable && fromSt.Role == driver.RolePrimary {
-			return fmt.Errorf("site %s answers as primary (%s): use a planned switchover, or stop it first", r.From, fromSt.Summary)
+			return fmt.Errorf("site %s answers as primary (%s): use a planned switchover, or stop it first: tack hibernate %s", r.From, fromSt.Summary, r.From)
 		}
 		if a := ahead(t, r); len(a) > 0 && !r.AcceptBehind {
 			s := a[0]
@@ -392,6 +396,9 @@ func (d Driver) Notes(w *failoverv1.WorkloadSpec, t *driver.Topology, r driver.R
 	notes := append(positionNotes(w, t, r), archiveNotes(t, r)...)
 	if r.Mode != failoverv1.ModeSiteLoss {
 		return notes
+	}
+	if n := hibernationNote(t, r); n != "" {
+		notes = append(notes, n)
 	}
 	toSt, ok := t.Site(r.To)
 	if !ok {

@@ -153,7 +153,7 @@ Commit and push only when the operator asks.
 
 ## Current state
 
-- RFC0001 to RFC0009 are Active.
+- RFC0001 to RFC0010 are Active.
 - Tack reads Strait's `SiteService` status ([RFC#0008](rfcs/RFC0008.md)). The e2e runs Strait built from the commit pinned in `test/e2e/env/lib.sh`.
 
 | Command | Does |

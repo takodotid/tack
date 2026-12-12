@@ -52,6 +52,9 @@ func (o *Operator) reconcile(ctx context.Context, site string) {
 	isPrimary, _, _ := unstructured.NestedBool(u.Object, "status", "instancesReportedState", self+"-1", "isPrimary")
 	before := u.DeepCopy()
 	switch {
+	case u.GetAnnotations()["cnpg.io/hibernation"] == "on":
+		// A hibernated Cluster runs no instance.
+		set(u, false, "status", "instancesReportedState", self+"-1", "isPrimary")
 	case primary != self && isPrimary:
 		o.tokens++
 		set(u, fmt.Sprintf("token-%s-%d", site, o.tokens), "status", "demotionToken")
@@ -70,12 +73,29 @@ func (o *Operator) reconcile(ctx context.Context, site string) {
 	case primary == self && demotion != "":
 		set(u, "", "status", "demotionToken")
 	}
+	var conds []any
 	if _, store, _ := unstructured.NestedMap(u.Object, "spec", "backup", "barmanObjectStore"); store {
 		cond := map[string]any{"type": "ContinuousArchiving", "status": "True", "message": "Continuous archiving is working"}
 		if msg := o.Clients.Fault(FaultArchive); msg != "" {
 			cond = map[string]any{"type": "ContinuousArchiving", "status": "False", "message": msg}
 		}
-		set(u, []any{cond}, "status", "conditions")
+		conds = append(conds, cond)
+	} else {
+		had, _, _ := unstructured.NestedSlice(u.Object, "status", "conditions")
+		for _, cd := range had {
+			if m, ok := cd.(map[string]any); !ok || m["type"] != "cnpg.io/hibernation" {
+				conds = append(conds, cd)
+			}
+		}
+	}
+	// Hibernation deletes the Pods and reports it in a condition.
+	if u.GetAnnotations()["cnpg.io/hibernation"] == "on" {
+		conds = append(conds, map[string]any{"type": "cnpg.io/hibernation", "status": "True", "reason": "Hibernated"})
+	}
+	if len(conds) > 0 {
+		set(u, conds, "status", "conditions")
+	} else {
+		unstructured.RemoveNestedField(u.Object, "status", "conditions")
 	}
 	if fmt.Sprint(before.Object) != fmt.Sprint(u.Object) {
 		_ = c.Update(ctx, u)

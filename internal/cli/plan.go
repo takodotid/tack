@@ -28,6 +28,9 @@ type planFlags struct {
 	mode         string
 	output       string
 	acceptBehind bool
+	// oneSite is the mode of tack hibernate or tack rehydrate, which act at
+	// --to alone; empty for plan and run.
+	oneSite failoverv1.Mode
 }
 
 func (p *planFlags) add(cmd *cobra.Command, output bool) {
@@ -46,10 +49,12 @@ func (p *planFlags) request(w *config.Workload, now func() string) (engine.Reque
 		return engine.Request{}, usagef("--file and --to are required")
 	}
 	var mode failoverv1.Mode
-	switch p.mode {
-	case "planned":
+	switch {
+	case p.oneSite != "":
+		mode = p.oneSite
+	case p.mode == "planned":
 		mode = failoverv1.ModePlanned
-	case "site-loss":
+	case p.mode == "site-loss":
 		mode = failoverv1.ModeSiteLoss
 	default:
 		return engine.Request{}, usagef("--mode must be planned or site-loss, not %q", p.mode)
@@ -194,21 +199,7 @@ func newRun(o *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			printPlan(out, plan, env.Clients)
-			if err := o.confirm(out, yes, plan.SiteFailover.Spec.Workload.Name); err != nil {
-				return err
-			}
-			if err := env.Recheck(cmd.Context(), plan); err != nil {
-				return err
-			}
-			old, err := o.checkNoActiveRun(cmd.Context(), env, plan.SiteFailover, takeOver, force)
-			if err != nil {
-				return err
-			}
-			if len(old) > 0 {
-				env.Supersede = supersede(env, old)
-			}
-			return env.Start(cmd.Context(), plan.SiteFailover, engine.Options{TakeOver: takeOver, Yes: yes, Force: force, AcceptBehind: p.acceptBehind})
+			return o.start(cmd.Context(), out, plan, env, engine.Options{TakeOver: takeOver, Yes: yes, Force: force, AcceptBehind: p.acceptBehind})
 		},
 	}
 	p.add(cmd, false)
@@ -218,9 +209,34 @@ func newRun(o *options) *cobra.Command {
 	return cmd
 }
 
-// confirm asks the operator to type the workload's name.
-func (o *options) confirm(out io.Writer, yes bool, workload string) error {
-	return o.confirmThat(out, yes, workload, "This changes live clusters and Git.", "this run")
+// start prints the plan, asks the operator, reads the sites again and
+// starts the run.
+func (o *options) start(ctx context.Context, out io.Writer, plan *engine.Plan, env *engine.Env, opts engine.Options) error {
+	printPlan(out, plan, env.Clients)
+	if err := o.confirm(out, opts.Yes, plan.SiteFailover); err != nil {
+		return err
+	}
+	if err := env.Recheck(ctx, plan); err != nil {
+		return err
+	}
+	old, err := o.checkNoActiveRun(ctx, env, plan.SiteFailover, opts.TakeOver, opts.Force)
+	if err != nil {
+		return err
+	}
+	if len(old) > 0 {
+		env.Supersede = supersede(env, old)
+	}
+	return env.Start(ctx, plan.SiteFailover, opts)
+}
+
+// confirm asks the operator to type the workload's name before run sf
+// changes anything.
+func (o *options) confirm(out io.Writer, yes bool, sf *failoverv1.SiteFailover) error {
+	what := "This changes live clusters and Git."
+	if !sf.Spec.Mode.Switches() {
+		what = "This changes live objects at site " + sf.Spec.To + "."
+	}
+	return o.confirmThat(out, yes, sf.Spec.Workload.Name, what, "this run")
 }
 
 // confirmThat asks the operator to type the workload's name after what,

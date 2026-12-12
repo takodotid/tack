@@ -114,6 +114,16 @@ func TestPlanGolden(t *testing.T) {
 			args:    []string{"plan", "-f", "testdata/workload.yaml", "--to", "b"},
 		},
 		{
+			name:    "plan-hibernate",
+			objects: map[string][]client.Object{"a": testenv.Site("a", "a", 2), "b": testenv.Site("b", "a", 0)},
+			args:    []string{"hibernate", "a", "-f", "testdata/workload.yaml", "--dry-run"},
+		},
+		{
+			name:    "plan-rehydrate",
+			objects: map[string][]client.Object{"a": testenv.Site("a", "a", 2), "b": testenv.Site("b", "a", 0)},
+			args:    []string{"rehydrate", "a", "-f", "testdata/workload.yaml", "--dry-run"},
+		},
+		{
 			name:    "plan-site-loss",
 			objects: map[string][]client.Object{"a": testenv.Site("a", "a", 2), "b": testenv.Site("b", "a", 0)},
 			down:    []string{"a"},
@@ -231,8 +241,10 @@ func TestPlanGolden(t *testing.T) {
 					t.Errorf("site %s checked %d times, want %d", site, got, n)
 				}
 			}
-			if len(f.flux.Calls) > 0 || len(f.git.Commits) > 0 || f.clients.Writes > 0 {
-				t.Errorf("plan changed something: Flux %v, Git %d commits, %d cluster writes", f.flux.Calls, len(f.git.Commits), f.clients.Writes)
+			// GitSets only renders Git and reads the cluster.
+			writes := slices.DeleteFunc(slices.Clone(f.flux.Calls), func(c string) bool { return strings.HasPrefix(c, "GitSets ") })
+			if len(writes) > 0 || len(f.git.Commits) > 0 || f.clients.Writes > 0 {
+				t.Errorf("plan changed something: Flux %v, Git %d commits, %d cluster writes", writes, len(f.git.Commits), f.clients.Writes)
 			}
 		})
 	}
@@ -330,9 +342,10 @@ func TestSkill(t *testing.T) {
 		t.Fatalf("no skill frontmatter:\n%s", out)
 	}
 	for _, want := range []string{
-		`An agent never starts "tack run" or "tack resume" without an explicit`,
+		`An agent never starts "tack run", "tack resume", "tack hibernate" or`,
 		`"tack plan" comes first`,
 		"### tack plan", "### tack run", "### tack resume", "### tack status",
+		"### tack hibernate", "### tack rehydrate",
 		"`--accept-git-head`", "`--fence`",
 	} {
 		if !strings.Contains(out, want) {

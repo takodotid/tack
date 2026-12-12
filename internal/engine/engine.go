@@ -57,6 +57,10 @@ type Flux interface {
 	// VerifyNoop checks that Flux changed nothing in the released objects,
 	// once their Kustomizations are Ready, waiting up to timeout for that.
 	VerifyNoop(ctx context.Context, site string, held []failoverv1.HeldObject, fields []failoverv1.ObjectField, strict bool, timeout time.Duration) (string, error)
+
+	// GitSets renders the Kustomization ks from the repository checked
+	// out at dir, as Flux would, and returns each of fields that it sets.
+	GitSets(ctx context.Context, site string, ks failoverv1.ObjectKey, fields []driver.Field, dir string) ([]string, error)
 }
 
 // Git reads and writes the GitOps repository with the git binary.

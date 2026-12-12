@@ -34,6 +34,7 @@ Tack uses the operator's credentials for each site's kube context. Every site ne
 | Row 19 | It cannot name its Backups: their names include the run's name. |
 | Row 18 | It cannot name its Pods: CloudNativePG generates their names. `get` on `pods/proxy` reaches any port of any Pod in the namespace, including unauthenticated endpoints. Grant it only in the members' namespaces. |
 | Row 17 | Without it, `tack abandon` and `tack run --take-over` judge the run by its ledger and refuse for longer after a killed process ([Interrupting a run](operations.md#interrupting-a-run)). |
+| `tack hibernate`, `tack rehydrate` | The rows of `run` and `resume`, but 9, 13 and 19. |
 
 Each runbook names the extra access its `kubectl` commands need.
 

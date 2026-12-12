@@ -77,9 +77,13 @@ A run has four phases. Each step is recorded before it starts and after it ends:
 
 Only the operator starts a run. Tack never decides to fail over by itself.
 
+"tack hibernate" and "tack rehydrate" are runs at one site, with only the
+Failover phase: they stop the workload there, or start it again.
+
 Rules for AI agents:
-  - An agent never starts "tack run" or "tack resume" without an explicit
-    instruction from a human for that run.
+  - An agent never starts "tack run", "tack resume", "tack hibernate" or
+    "tack rehydrate" without an explicit instruction from a human for that
+    run.
   - "tack plan" comes first. Show its output to the human before any run.
   - An agent never passes --yes, --fence, --accept-git-head, --accept-behind,
     --take-over or --force unless the human's instruction for that run names
@@ -124,7 +128,8 @@ func NewRoot(f Factory) *cobra.Command {
 	}
 	root.PersistentFlags().StringVar(&o.kubeconfig, "kubeconfig", "", "kubeconfig file holding every site's context (default: the standard kubeconfig loading rules)")
 	root.Flags().BoolVar(&o.skill, "skill", false, "print a guide for AI agents as a skill document and exit")
-	root.AddCommand(newPlan(o), newRun(o), newResume(o), newStatus(o), newAbandon(o), newPrune(o), newCompletion())
+	root.AddCommand(newPlan(o), newRun(o), newResume(o), newStatus(o), newAbandon(o), newPrune(o),
+		newOneSite(o, failoverv1.ModeHibernate), newOneSite(o, failoverv1.ModeRehydrate), newCompletion())
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return usageError{err} })
 	// tack completion is its own command, with tack's help ([RFC#0009] Requirement 33).
 	root.CompletionOptions.DisableDefaultCmd = true

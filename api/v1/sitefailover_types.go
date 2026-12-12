@@ -5,7 +5,7 @@ import (
 )
 
 // Mode is the kind of run.
-// +kubebuilder:validation:Enum=Planned;SiteLoss
+// +kubebuilder:validation:Enum=Planned;SiteLoss;Hibernate;Rehydrate
 type Mode string
 
 const (
@@ -15,7 +15,16 @@ const (
 	// ModeSiteLoss promotes the new site without a token, after the old
 	// site is lost. The old primary then needs a rebuild.
 	ModeSiteLoss Mode = "SiteLoss"
+	// ModeHibernate stops the workload at one site, so that Flux keeps it
+	// stopped ([RFC#0010]). From and To are that site.
+	ModeHibernate Mode = "Hibernate"
+	// ModeRehydrate undoes ModeHibernate at one site.
+	ModeRehydrate Mode = "Rehydrate"
 )
+
+// Switches tells whether a run of mode m moves the primary, as Planned
+// and SiteLoss do, rather than acting at one site.
+func (m Mode) Switches() bool { return m == ModePlanned || m == ModeSiteLoss }
 
 // Phase is a phase of a run.
 // +kubebuilder:validation:Enum=Hold;Failover;PromoteToGitOps;Release

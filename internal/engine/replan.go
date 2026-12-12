@@ -90,6 +90,29 @@ func (e *Env) replan(sf *failoverv1.SiteFailover, legacy driver.Legacy) ([]failo
 		Owners:       map[string]map[failoverv1.ObjectRef]failoverv1.ObjectKey{},
 		Fingerprints: sf.Spec.Fingerprints,
 	}
+	if !req.Mode.Switches() {
+		hib, ok := e.Driver.(driver.Hibernator)
+		if !ok {
+			return nil, fmt.Errorf("driver %s cannot hibernate a site", e.Driver.Name())
+		}
+		h, err := hib.Hibernation(w, req.To, req.Mode)
+		if err != nil {
+			return nil, err
+		}
+		// The Kustomizations of the reconcile, as the plan read them.
+		var ks []failoverv1.ObjectKey
+		for _, s := range sf.Spec.Steps {
+			if s.ID == "reconcile-"+req.To && s.Reconcile != nil {
+				ks = s.Reconcile.Kustomizations
+			}
+		}
+		in.Failover = hibernationSteps(h, req.To, ks, *w.Timeouts.Flux)
+		out, err := Compose(in)
+		if err != nil {
+			return nil, err
+		}
+		return out.Spec.Steps, nil
+	}
 	for _, s := range w.Sites {
 		in.Topology.Sites = append(in.Topology.Sites, driver.SiteState{Name: s.Name, Objects: e.Driver.Objects(w, s.Name)})
 	}
