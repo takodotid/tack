@@ -29,10 +29,10 @@ GIT_HOST_PORT=${TACK_E2E_GIT_PORT:-28180}
 # tag that moves changes nothing ([RFC#0009] Requirement 25). The fixtures
 # name the same images.
 KIND_NODE_IMAGE=kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
-FLUX_VERSION=v2.10.1
+FLUX_VERSION=v2.10.2
 FLUX_COMPONENTS=source-controller,kustomize-controller
-FLUX_SOURCE_IMAGE=ghcr.io/fluxcd/source-controller:v1.10.2@sha256:1405a9e460833df9aff920664243c0df271f42be05e0bf38db31d2b7e9ebbaab
-FLUX_KUSTOMIZE_IMAGE=ghcr.io/fluxcd/kustomize-controller:v1.10.2@sha256:e122808057ef0f6a3cb7fbd8e256b5a528d8a59f41d237f2d6664f54481c26d9
+FLUX_SOURCE_IMAGE=ghcr.io/fluxcd/source-controller:v1.10.3@sha256:bd319b86a104e1e9ead3b72031f6c34effb667d05392e5ac6dda2b3ada53637d
+FLUX_KUSTOMIZE_IMAGE=ghcr.io/fluxcd/kustomize-controller:v1.10.3@sha256:1602681c9415de22d3dd9164b9e12713716e82856e1010c383b5f6dd3d5ccf4d
 CNPG_VERSION=1.30.1
 CNPG_MANIFEST_URL=https://github.com/cloudnative-pg/cloudnative-pg/releases/download/v$CNPG_VERSION/cnpg-$CNPG_VERSION.yaml
 CNPG_MANIFEST_SHA256=37237f145d8138256ea25ae830f87759255665ff08f8d552fdd8224a5ec032fb
